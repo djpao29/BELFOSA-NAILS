@@ -1,0 +1,10 @@
+[build]
+  base = "pwa"
+  command = "node build.mjs"
+  publish = "dist"
+
+# Rutas internas: solo se aplica cuando no existe un archivo real.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

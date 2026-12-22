@@ -8,10 +8,12 @@
  *   se dispara desde la app al recibir el evento "online" o al reabrirla.
  */
 
-const CACHE_VERSION = "belfosa-nails-v1.1-ios";
+const CACHE_PREFIX = "belfosa-nails-";
+// build.mjs sustituye el valor siguiente por el hash del contenido publicado.
+const CACHE_VERSION = CACHE_PREFIX + "dev";
 const APP_SHELL_ASSETS = [
+  // Solo "./": Cloudflare redirige /index.html y una respuesta redirigida no sirve para navegar sin conexión.
   "./",
-  "./index.html",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png",
@@ -20,7 +22,10 @@ const APP_SHELL_ASSETS = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_VERSION).then((cache) => cache.addAll(APP_SHELL_ASSETS))
+    caches.open(CACHE_VERSION).then((cache) =>
+      // "reload" evita guardar una copia antigua de la caché HTTP tras un despliegue.
+      cache.addAll(APP_SHELL_ASSETS.map((url) => new Request(url, { cache: "reload" })))
+    )
   );
   self.skipWaiting();
 });
@@ -30,7 +35,8 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_VERSION)
+          // El origen github.io se comparte con otros proyectos: borrar solo cachés propias.
+          .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_VERSION)
           .map((key) => caches.delete(key))
       )
     )
@@ -46,13 +52,7 @@ self.addEventListener("fetch", (event) => {
 
   if (event.request.mode === "navigate") {
     event.respondWith(
-      fetch(event.request)
-        .then((response) => {
-          const clone = response.clone();
-          caches.open(CACHE_VERSION).then((cache) => cache.put(event.request, clone));
-          return response;
-        })
-        .catch(() => caches.match("./index.html"))
+      fetch(event.request).catch(() => caches.match("./"))
     );
     return;
   }
@@ -108,7 +108,7 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl = event.notification.data?.url || "./agenda";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      const existing = clients.find((c) => c.url.includes(self.location.origin));
+      const existing = clients.find((c) => c.url.startsWith(self.registration.scope));
       if (existing) {
         existing.focus();
         return existing.navigate(targetUrl);
