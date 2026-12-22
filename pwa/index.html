@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#76565D">
+  <meta name="description" content="Sistema de gestión de citas, clientas, servicios e ingresos para BELFOSA NAILS.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Belfosa Nails">
+  <title>BELFOSA NAILS — PWA</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <style>
+    :root {
+      --primary: #76565D;
+      --rosa-empolvado: #E8BFC7;
+      --rosa-claro: #F8EDEF;
+      --nude: #E8D8CC;
+      --surface: #FFFCFA;
+      --text: #332A2C;
+      --muted: #675B5D;
+      --border: #E6D8DA;
+      --gold: #C5A46D;
+      --ok-bg: #EBF5F0;
+      --ok-fg: #1E4D38;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--surface);
+      color: var(--text);
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .shell {
+      width: 100%;
+      max-width: 460px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 28px 24px;
+      box-shadow: 0 4px 20px rgba(51, 42, 44, 0.06);
+      text-align: center;
+    }
+    .emblem {
+      width: 88px;
+      height: 88px;
+      border-radius: 999px;
+      border: 2px solid var(--rosa-empolvado);
+      margin-bottom: 16px;
+      object-fit: cover;
+    }
+    .eyebrow {
+      font-size: 12px;
+      letter-spacing: 1.8px;
+      color: #5B4315;
+      text-transform: uppercase;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    h1 {
+      font-size: 28px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    p {
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--ok-bg);
+      color: var(--ok-fg);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      margin-bottom: 18px;
+    }
+    .btn {
+      display: none;
+      width: 100%;
+      min-height: 48px;
+      border: none;
+      border-radius: 999px;
+      background: var(--primary);
+      color: var(--surface);
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 8px;
+    }
+    .btn.visible { display: inline-flex; align-items: center; justify-content: center; }
+    .note {
+      background: var(--rosa-claro);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: left;
+      line-height: 1.45;
+    }
+    code { font-size: 12px; background: var(--nude); padding: 1px 5px; border-radius: 4px; color: var(--text); }
+  </style>
+</head>
+<body>
+  <main class="shell">
+    <img src="/icons/icon-192.png" alt="BELFOSA NAILS" class="emblem">
+    <div class="eyebrow">Studio &amp; Beauty · v1.0.0</div>
+    <h1>BELFOSA NAILS</h1>
+    <p>Base Progressive Web App lista para instalarse en Android y conectarse a la interfaz React + TypeScript y backend real.</p>
+    <div class="badge" id="status-badge">Verificando estado...</div>
+    <div class="note">
+      <strong>Componentes incluidos:</strong><br>
+      &bull; Manifest instalable (<code>manifest.webmanifest</code> / <code>manifest.json</code>)<br>
+      &bull; Service Worker con caché offline y push (<code>sw.js</code>)<br>
+      &bull; Almacenamiento local IndexedDB (<code>src/db/indexedDb.ts</code>)<br>
+      &bull; Adaptador de sincronización (<code>src/services/syncAdapter.ts</code>)
+    </div>
+    <button type="button" class="btn" id="install-btn">Instalar BELFOSA NAILS en este dispositivo</button>
+  </main>
+
+  <script>
+    const badge = document.getElementById("status-badge");
+    const installBtn = document.getElementById("install-btn");
+    let deferredPrompt = null;
+
+    function updateNetworkBadge() {
+      badge.textContent = navigator.onLine
+        ? "En línea · Service Worker activo"
+        : "Sin conexión · Modo local";
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js")
+        .then(() => updateNetworkBadge())
+        .catch(() => { badge.textContent = "Requiere HTTPS o localhost para SW"; });
+    } else {
+      updateNetworkBadge();
+    }
+
+    window.addEventListener("online", updateNetworkBadge);
+    window.addEventListener("offline", updateNetworkBadge);
+
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.classList.add("visible");
+    });
+
+    installBtn.addEventListener("click", async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.classList.remove("visible");
+    });
+  </script>
+</body>
+</html>

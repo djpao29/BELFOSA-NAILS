@@ -8,8 +8,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
@@ -21,8 +24,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -34,7 +41,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.BelfosaDatabase
 import com.example.data.BelfosaRepository
+import com.example.data.NetworkMonitor
 import com.example.ui.components.BelfosaBottomNav
+import com.example.ui.components.BelfosaNavigationRail
 import com.example.ui.components.Routes
 import com.example.ui.screens.AgendaScreen
 import com.example.ui.screens.BienvenidaScreen
@@ -48,6 +57,7 @@ import com.example.ui.screens.InicioScreen
 import com.example.ui.screens.MasIngresosScreen
 import com.example.ui.screens.NuevaCitaScreen
 import com.example.ui.screens.ServiciosScreen
+import com.example.ui.screens.SplashScreen
 import com.example.ui.theme.BelfosaNailsTheme
 import com.example.ui.theme.LightSurface
 import com.example.viewmodel.BelfosaViewModel
@@ -60,10 +70,16 @@ class MainActivity : ComponentActivity() {
 
         val db = BelfosaDatabase.getInstance(applicationContext)
         val repository = BelfosaRepository(db.dao())
+        val networkMonitor = NetworkMonitor(applicationContext)
 
         setContent {
             BelfosaNailsTheme {
-                val vm: BelfosaViewModel = viewModel(factory = BelfosaViewModelFactory(repository))
+                val vm: BelfosaViewModel = viewModel(
+                    factory = BelfosaViewModelFactory(
+                        repository = repository,
+                        networkMonitor = networkMonitor
+                    )
+                )
                 BelfosaAppRoot(vm = vm)
             }
         }
@@ -74,6 +90,7 @@ class MainActivity : ComponentActivity() {
 private fun BelfosaAppRoot(vm: BelfosaViewModel) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    var showSplash by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -81,6 +98,14 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
             snackbarHostState.showSnackbar(msg)
             vm.clearSnackbar()
         }
+    }
+
+    if (showSplash) {
+        SplashScreen(
+            businessName = uiState.settings.businessName,
+            onFinished = { showSplash = false }
+        )
+        return
     }
 
     if (!uiState.isUnlocked) {
@@ -99,7 +124,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
     val topLevelRoutes = remember {
         setOf(Routes.INICIO, Routes.AGENDA, Routes.CLIENTAS, Routes.SERVICIOS, Routes.MAS)
     }
-    val showBottomBar = currentRoute in topLevelRoutes
+    val showNavigation = currentRoute in topLevelRoutes
 
     fun navigateTopLevel(route: String) {
         navController.navigate(route) {
@@ -111,42 +136,62 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
         }
     }
 
-    Scaffold(
-        containerColor = LightSurface,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        bottomBar = {
-            if (showBottomBar) {
-                BelfosaBottomNav(
-                    currentRoute = currentRoute,
-                    onNavigate = ::navigateTopLevel
-                )
-            }
-        }
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(LightSurface)
-                .padding(innerPadding)
-        ) {
-            NavHost(
-                navController = navController,
-                startDestination = Routes.INICIO,
-                enterTransition = { fadeIn() },
-                exitTransition = { fadeOut() }
-            ) {
-                composable(Routes.INICIO) {
-                    Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
-                        InicioScreen(
-                            uiState = uiState,
-                            onNewAppointment = { navController.navigate(Routes.nuevaCita(date = uiState.selectedDateIso)) },
-                            onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
-                            onOpenAgenda = { navigateTopLevel(Routes.AGENDA) },
-                            onOpenSettings = { navController.navigate(Routes.CONFIGURACION) }
-                        )
-                    }
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(LightSurface)
+    ) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = LightSurface,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (showNavigation && !useRail) {
+                    BelfosaBottomNav(
+                        currentRoute = currentRoute,
+                        onNavigate = ::navigateTopLevel
+                    )
                 }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(LightSurface)
+                    .padding(innerPadding)
+            ) {
+                if (showNavigation && useRail) {
+                    BelfosaNavigationRail(
+                        currentRoute = currentRoute,
+                        onNavigate = ::navigateTopLevel
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .background(LightSurface)
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.INICIO,
+                        enterTransition = { fadeIn() },
+                        exitTransition = { fadeOut() }
+                    ) {
+                        composable(Routes.INICIO) {
+                            Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                                InicioScreen(
+                                    uiState = uiState,
+                                    onNewAppointment = { navController.navigate(Routes.nuevaCita(date = uiState.selectedDateIso)) },
+                                    onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
+                                    onOpenAgenda = { navigateTopLevel(Routes.AGENDA) },
+                                    onOpenSettings = { navController.navigate(Routes.CONFIGURACION) },
+                                    onSyncClick = { vm.syncNow() }
+                                )
+                            }
+                        }
 
                 composable(Routes.AGENDA) {
                     Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
@@ -303,7 +348,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                             onOpenSettings = { navController.navigate(Routes.CONFIGURACION) },
                             onOpenCalendarBlocks = { navController.navigate(Routes.CALENDARIO) },
                             onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
-                            onLockApp = { vm.lockSalon() }
+                            onLockApp = { vm.lockSalon() },
+                            onSyncNow = { vm.syncNow() }
                         )
                     }
                 }
@@ -311,9 +357,14 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                 composable(Routes.CONFIGURACION) {
                     ConfiguracionScreen(
                         settings = uiState.settings,
+                        syncState = uiState.syncState,
+                        pendingChangesCount = uiState.pendingChangesCount,
                         onSaveSettings = vm::saveSettings,
+                        onSyncNow = { vm.syncNow() },
                         onBack = { navController.popBackStack() }
                     )
+                }
+            }
                 }
             }
         }

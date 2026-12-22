@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
@@ -28,16 +30,21 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import com.example.data.SyncState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -177,6 +184,148 @@ fun BelfosaBottomNav(
         }
     }
 }
+
+@Composable
+fun BelfosaNavigationRail(
+    currentRoute: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = LightSurface,
+        modifier = modifier
+            .fillMaxHeight()
+            .width(88.dp)
+    ) {
+        Row(modifier = Modifier.fillMaxHeight()) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(vertical = 16.dp, horizontal = 8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Brand emblem header
+                Image(
+                    painter = painterResource(id = R.drawable.ic_belfosa_emblem),
+                    contentDescription = "BELFOSA NAILS",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, RosaEmpolvado, CircleShape)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+
+                mainTabs.forEach { tab ->
+                    val isSelected = currentRoute == tab.route
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { if (!isSelected) onNavigate(tab.route) }
+                            .semantics { selected = isSelected }
+                            .testTag("rail_${tab.testTag}")
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isSelected) LightPrimaryContainer else Color.Transparent)
+                                .padding(horizontal = 16.dp, vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                contentDescription = tab.label,
+                                tint = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            VerticalDivider(thickness = 1.dp, color = LightOutlineVariant)
+        }
+    }
+}
+
+@Composable
+fun SyncStatusPill(
+    syncState: SyncState,
+    pendingChangesCount: Int,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val (bg, fg, icon, text) = when (syncState) {
+        SyncState.SYNCED -> Quad(
+            DisponibleContainer,
+            OnDisponibleContainer,
+            Icons.Outlined.CloudDone,
+            "En línea"
+        )
+        SyncState.SYNCING -> Quad(
+            PendienteContainer,
+            OnPendienteContainer,
+            Icons.Outlined.Sync,
+            "Sincronizando"
+        )
+        SyncState.PENDING -> Quad(
+            PendienteContainer,
+            OnPendienteContainer,
+            Icons.Outlined.Sync,
+            "$pendingChangesCount pend."
+        )
+        SyncState.OFFLINE -> Quad(
+            FueraHorario,
+            OnFueraHorario,
+            Icons.Outlined.CloudOff,
+            "Sin conexión"
+        )
+    }
+
+    val clickableMod = if (onClick != null) {
+        Modifier.clickable(onClick = onClick)
+    } else Modifier
+
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(bg)
+            .then(clickableMod)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .testTag("sync_status_pill"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = text,
+            tint = fg,
+            modifier = Modifier.size(14.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = fg,
+            maxLines = 1
+        )
+    }
+}
+
+private data class Quad<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
 
 @Composable
 fun ContextualHeader(

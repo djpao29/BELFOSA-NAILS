@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.ui.components.AppointmentStatusBadge
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DoradoSuave
 import com.example.ui.theme.LightOutlineVariant
@@ -70,6 +71,7 @@ fun InicioScreen(
     onOpenAppointment: (Long) -> Unit,
     onOpenAgenda: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSyncClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = uiState.selectedDateIso
@@ -105,17 +107,27 @@ fun InicioScreen(
         item {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = formatLongDateEs(today),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = formatLongDateEs(today),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        SyncStatusPill(
+                            syncState = uiState.syncState,
+                            pendingChangesCount = uiState.pendingChangesCount,
+                            onClick = onSyncClick
+                        )
+                    }
                     Text(
                         text = "¡Hola, Belfosa!",
                         style = MaterialTheme.typography.displayMedium,
@@ -148,7 +160,7 @@ fun InicioScreen(
         item {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -254,7 +266,7 @@ fun InicioScreen(
         item {
             Row(
                 modifier = Modifier
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = 760.dp)
                     .fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -283,7 +295,7 @@ fun InicioScreen(
                     icon = Icons.Outlined.EventAvailable,
                     title = "Sin citas para este día",
                     subtitle = "Toca \"Nueva cita\" para agendar una reserva.",
-                    modifier = Modifier.widthIn(max = 600.dp)
+                    modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
         } else {
@@ -291,7 +303,7 @@ fun InicioScreen(
                 DashboardAppointmentRow(
                     item = item,
                     onClick = { onOpenAppointment(item.appointment.id) },
-                    modifier = Modifier.widthIn(max = 600.dp)
+                    modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
         }

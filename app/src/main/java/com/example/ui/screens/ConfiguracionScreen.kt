@@ -45,7 +45,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.SalonSettingsEntity
+import com.example.data.SyncState
 import com.example.ui.components.ContextualHeader
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.FueraHorario
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
@@ -62,7 +64,10 @@ import java.util.Locale
 @Composable
 fun ConfiguracionScreen(
     settings: SalonSettingsEntity,
+    syncState: SyncState = SyncState.SYNCED,
+    pendingChangesCount: Int = 0,
     onSaveSettings: (SalonSettingsEntity, String) -> Unit,
+    onSyncNow: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
@@ -253,6 +258,18 @@ fun ConfiguracionScreen(
                             }
                             HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
                             SettingRow(
+                                label = "Sincronización y estado",
+                                subtitle = if (pendingChangesCount > 0) "$pendingChangesCount cambio(s) locales por subir"
+                                else "Datos persistentes offline-first"
+                            ) {
+                                SyncStatusPill(
+                                    syncState = syncState,
+                                    pendingChangesCount = pendingChangesCount,
+                                    onClick = onSyncNow
+                                )
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                            SettingRow(
                                 label = "Copia de seguridad",
                                 subtitle = "Última copia: ${settings.lastBackupLabel}"
                             ) {
@@ -268,6 +285,7 @@ fun ConfiguracionScreen(
                                                 settings.copy(lastBackupLabel = "Hoy, $timeStr"),
                                                 "Copia de seguridad completada"
                                             )
+                                            onSyncNow()
                                         }
                                         .testTag("settings_backup_button")
                                 ) {

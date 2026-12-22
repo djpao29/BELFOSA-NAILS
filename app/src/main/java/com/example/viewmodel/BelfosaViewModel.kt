@@ -7,19 +7,27 @@ import com.example.data.AppointmentEntity
 import com.example.data.AppointmentStatus
 import com.example.data.BelfosaRepository
 import com.example.data.ClientEntity
+import com.example.data.LocalFirstSyncGateway
+import com.example.data.NetworkMonitor
 import com.example.data.PaymentMethod
 import com.example.data.PaymentStatus
 import com.example.data.SalonSettingsEntity
 import com.example.data.ServiceEntity
+import com.example.data.SyncGateway
+import com.example.data.SyncState
 import com.example.data.TimeBlockEntity
 import com.example.util.DEFAULT_SALON_DATE_ISO
 import com.example.util.formatShortDateEs
 import com.example.util.formatTime12h
 import com.example.util.isoDayOfWeek
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -61,7 +69,10 @@ data class SalonUiState(
     val timeBlocks: List<TimeBlockEntity> = emptyList(),
     val settings: SalonSettingsEntity = SalonSettingsEntity(),
     val lastConfirmedId: Long? = null,
-    val snackbarMessage: String? = null
+    val snackbarMessage: String? = null,
+    val isOnline: Boolean = true,
+    val syncState: SyncState = SyncState.SYNCED,
+    val pendingChangesCount: Int = 0
 ) {
     val clientMap: Map<Long, ClientEntity> get() = clients.associateBy { it.id }
     val serviceMap: Map<Long, ServiceEntity> get() = services.associateBy { it.id }
@@ -253,18 +264,44 @@ private data class DbSnapshot(
     val settings: SalonSettingsEntity?
 )
 
-class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() {
+private data class SyncSnapshot(
+    val isOnline: Boolean,
+    val isSyncing: Boolean,
+    val pendingCount: Int
+)
+
+class BelfosaViewModel(
+    private val repository: BelfosaRepository,
+    networkMonitor: NetworkMonitor? = null,
+    private val syncGateway: SyncGateway = LocalFirstSyncGateway()
+) : ViewModel() {
 
     private val isUnlockedFlow = MutableStateFlow(false)
     private val selectedDateFlow = MutableStateFlow(DEFAULT_SALON_DATE_ISO)
     private val lastConfirmedFlow = MutableStateFlow<Long?>(null)
     private val snackbarFlow = MutableStateFlow<String?>(null)
     private val isReadyFlow = MutableStateFlow(false)
+    private val isSyncingFlow = MutableStateFlow(false)
+    private val pendingChangesFlow = MutableStateFlow(0)
+    private val isOnlineFlow: StateFlow<Boolean> = (networkMonitor?.isOnline ?: flowOf(true))
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = networkMonitor?.isCurrentlyOnline() ?: true
+        )
 
     init {
         viewModelScope.launch {
             repository.ensureSeeded()
             isReadyFlow.value = true
+        }
+        // Automatically flush local pending marker when connection returns
+        viewModelScope.launch {
+            isOnlineFlow.collect { online ->
+                if (online && pendingChangesFlow.value > 0 && !isSyncingFlow.value) {
+                    syncNow(silent = true)
+                }
+            }
         }
     }
 
@@ -278,30 +315,90 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
         DbSnapshot(clients, services, appointments, blocks, settings)
     }
 
-    val uiState: StateFlow<SalonUiState> = combine(
-        dbSnapshot,
+    private val syncSnapshot = combine(
+        isOnlineFlow,
+        isSyncingFlow,
+        pendingChangesFlow
+    ) { online, syncing, pending ->
+        SyncSnapshot(online, syncing, pending)
+    }
+
+    private val metaSnapshot = combine(
         isUnlockedFlow,
         selectedDateFlow,
         lastConfirmedFlow,
-        combine(snackbarFlow, isReadyFlow) { s, r -> s to r }
-    ) { db, unlocked, dateIso, lastId, (snack, ready) ->
+        snackbarFlow,
+        isReadyFlow
+    ) { unlocked, dateIso, lastId, snack, ready ->
+        MetaSnapshot(unlocked, dateIso, lastId, snack, ready)
+    }
+
+    val uiState: StateFlow<SalonUiState> = combine(
+        dbSnapshot,
+        metaSnapshot,
+        syncSnapshot
+    ) { db, meta, sync ->
+        val effectiveSyncState = when {
+            sync.isSyncing -> SyncState.SYNCING
+            !sync.isOnline -> SyncState.OFFLINE
+            sync.pendingCount > 0 -> SyncState.PENDING
+            else -> SyncState.SYNCED
+        }
         SalonUiState(
-            isReady = ready,
-            isUnlocked = unlocked,
-            selectedDateIso = dateIso,
+            isReady = meta.ready,
+            isUnlocked = meta.unlocked,
+            selectedDateIso = meta.dateIso,
             clients = db.clients,
             services = db.services,
             appointments = db.appointments,
             timeBlocks = db.blocks,
             settings = db.settings ?: SalonSettingsEntity(),
-            lastConfirmedId = lastId,
-            snackbarMessage = snack
+            lastConfirmedId = meta.lastId,
+            snackbarMessage = meta.snack,
+            isOnline = sync.isOnline,
+            syncState = effectiveSyncState,
+            pendingChangesCount = sync.pendingCount
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = SalonUiState()
     )
+
+    private fun markLocalChange() {
+        if (!isOnlineFlow.value) {
+            pendingChangesFlow.value = pendingChangesFlow.value + 1
+        }
+    }
+
+    fun syncNow(silent: Boolean = false) {
+        if (isSyncingFlow.value) return
+        if (!isOnlineFlow.value) {
+            if (!silent) {
+                snackbarFlow.value = "Sin conexión. Tus datos siguen seguros en este dispositivo."
+            }
+            return
+        }
+        viewModelScope.launch {
+            isSyncingFlow.value = true
+            val current = uiState.value
+            val result = syncGateway.pushPendingChanges(
+                clientsCount = current.clients.size,
+                servicesCount = current.services.size,
+                appointmentsCount = current.appointments.size,
+                blocksCount = current.timeBlocks.size
+            )
+            if (result.success) {
+                pendingChangesFlow.value = 0
+                val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
+                repository.saveSettings(current.settings.copy(lastBackupLabel = "Hoy, $timeStr"))
+                if (!silent) snackbarFlow.value = result.message
+            } else if (!silent) {
+                snackbarFlow.value = result.message
+            }
+            isSyncingFlow.value = false
+        }
+    }
 
     fun unlockWithPin(pin: String): Boolean {
         val currentPin = uiState.value.settings.pinCode
@@ -375,6 +472,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
             }
             lastConfirmedFlow.value = id
             selectedDateFlow.value = dateIso
+            markLocalChange()
             onSaved(id)
         }
     }
@@ -382,6 +480,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
     fun updateAppointmentStatus(appointment: AppointmentEntity, status: AppointmentStatus) {
         viewModelScope.launch {
             repository.updateAppointment(appointment.copy(status = status.name))
+            markLocalChange()
             snackbarFlow.value = "Cita marcada como ${status.label.lowercase()}"
         }
     }
@@ -399,6 +498,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
                     }
                 )
             )
+            markLocalChange()
             snackbarFlow.value = "Pago registrado (${method.label})"
         }
     }
@@ -413,6 +513,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
                     memberSince = "dic 2026"
                 )
             )
+            markLocalChange()
             snackbarFlow.value = "Clienta agregada correctamente"
             onCreated?.invoke(id)
         }
@@ -421,6 +522,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
     fun updateClient(client: ClientEntity) {
         viewModelScope.launch {
             repository.updateClient(client)
+            markLocalChange()
             snackbarFlow.value = "Perfil actualizado"
         }
     }
@@ -434,6 +536,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
                 repository.updateService(service)
                 snackbarFlow.value = "Servicio actualizado"
             }
+            markLocalChange()
         }
     }
 
@@ -450,6 +553,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
                     isFullDay = isFullDay
                 )
             )
+            markLocalChange()
             snackbarFlow.value = "Bloqueo guardado"
         }
     }
@@ -457,6 +561,7 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
     fun deleteTimeBlock(block: TimeBlockEntity) {
         viewModelScope.launch {
             repository.deleteTimeBlock(block)
+            markLocalChange()
             snackbarFlow.value = "Bloqueo eliminado"
         }
     }
@@ -464,16 +569,29 @@ class BelfosaViewModel(private val repository: BelfosaRepository) : ViewModel() 
     fun saveSettings(settings: SalonSettingsEntity, message: String = "Configuración guardada") {
         viewModelScope.launch {
             repository.saveSettings(settings)
+            markLocalChange()
             snackbarFlow.value = message
         }
     }
 }
 
-class BelfosaViewModelFactory(private val repository: BelfosaRepository) : ViewModelProvider.Factory {
+private data class MetaSnapshot(
+    val unlocked: Boolean,
+    val dateIso: String,
+    val lastId: Long?,
+    val snack: String?,
+    val ready: Boolean
+)
+
+class BelfosaViewModelFactory(
+    private val repository: BelfosaRepository,
+    private val networkMonitor: NetworkMonitor? = null,
+    private val syncGateway: SyncGateway = LocalFirstSyncGateway()
+) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(BelfosaViewModel::class.java)) {
-            return BelfosaViewModel(repository) as T
+            return BelfosaViewModel(repository, networkMonitor, syncGateway) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
     }

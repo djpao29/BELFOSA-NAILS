@@ -25,6 +25,9 @@ import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,10 +41,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.data.PaymentMethod
 import com.example.data.PaymentStatus
+import com.example.data.SyncState
+import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.DoradoSuave
@@ -64,10 +70,14 @@ fun MasIngresosScreen(
     onOpenCalendarBlocks: () -> Unit,
     onOpenAppointment: (Long) -> Unit,
     onLockApp: () -> Unit,
+    onSyncNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeAppointments = remember(uiState.appointments) {
         uiState.appointments.filter { it.status != AppointmentStatus.CANCELADA.name }
+    }
+    val completedCount = remember(activeAppointments) {
+        activeAppointments.count { it.status == AppointmentStatus.COMPLETADA.name }
     }
     val collectedTotal = remember(activeAppointments) {
         activeAppointments.filter { it.paymentStatus == PaymentStatus.PAGADO.name }.sumOf { it.price }
@@ -77,6 +87,17 @@ fun MasIngresosScreen(
     }
     val todayIncome = remember(uiState.appointments, uiState.selectedDateIso) {
         uiState.todayIncome(uiState.selectedDateIso)
+    }
+    val averageTicket = remember(activeAppointments) {
+        if (activeAppointments.isEmpty()) 0 else activeAppointments.sumOf { it.price } / activeAppointments.size
+    }
+    val topServiceName = remember(activeAppointments, uiState.services) {
+        val topId = activeAppointments
+            .groupingBy { it.serviceId }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+        uiState.serviceMap[topId]?.name ?: "Manicura"
     }
 
     val byMethod = remember(activeAppointments) {
@@ -116,12 +137,23 @@ fun MasIngresosScreen(
                 shape = RoundedCornerShape(20.dp),
                 color = LightPrimaryContainer,
                 border = BorderStroke(1.dp, LightOutlineVariant),
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Outlined.Payments, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(20.dp))
-                        Text("TOTAL COBRADO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Outlined.Payments, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(20.dp))
+                            Text("TOTAL COBRADO", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        }
+                        SyncStatusPill(
+                            syncState = uiState.syncState,
+                            pendingChangesCount = uiState.pendingChangesCount,
+                            onClick = onSyncNow
+                        )
                     }
                     Text(formatRD(collectedTotal), style = MaterialTheme.typography.displayLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 4.dp)) {
@@ -146,13 +178,68 @@ fun MasIngresosScreen(
             }
         }
 
+        // Estadísticas KPI grid
+        item {
+            Column(
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Estadísticas", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatKpiCard("Citas activas", activeAppointments.size.toString(), Modifier.weight(1f))
+                    StatKpiCard("Completadas", completedCount.toString(), Modifier.weight(1f))
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    StatKpiCard("Ticket promedio", formatRD(averageTicket), Modifier.weight(1f))
+                    StatKpiCard("Más solicitado", topServiceName, Modifier.weight(1f))
+                }
+            }
+        }
+
+        // Sync offline-first card
+        item {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = LightSurfaceContainerLow,
+                border = BorderStroke(1.dp, LightOutlineVariant),
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Almacenamiento local y nube", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(
+                            text = if (uiState.isOnline) "Listo para sincronizar · Última: ${uiState.settings.lastBackupLabel}"
+                            else "Modo sin conexión activo · ${uiState.pendingChangesCount} cambio(s) en cola",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = onSyncNow,
+                        enabled = uiState.syncState != SyncState.SYNCING,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.testTag("more_sync_button")
+                    ) {
+                        Icon(Icons.Outlined.Sync, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Text(" Sincronizar", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+        }
+
         // Payment method distribution
         item {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = LightSurface,
                 border = BorderStroke(1.dp, LightOutlineVariant),
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("Métodos de pago", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
@@ -194,7 +281,7 @@ fun MasIngresosScreen(
                 text = "Administración",
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
             )
         }
 
@@ -203,7 +290,7 @@ fun MasIngresosScreen(
                 shape = RoundedCornerShape(16.dp),
                 color = LightSurface,
                 border = BorderStroke(1.dp, LightOutlineVariant),
-                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
             ) {
                 Column {
                     MoreMenuRow(
@@ -240,7 +327,7 @@ fun MasIngresosScreen(
                     text = "Cobros recientes",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
+                    modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
                 )
             }
             items(recentPaid, key = { it.appointment.id }) { item ->
@@ -250,7 +337,7 @@ fun MasIngresosScreen(
                     color = LightSurfaceContainerLow,
                     border = BorderStroke(1.dp, LightOutlineVariant),
                     modifier = Modifier
-                        .widthIn(max = 600.dp)
+                        .widthIn(max = 760.dp)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .clickable { onOpenAppointment(item.appointment.id) }
@@ -316,5 +403,30 @@ private fun MoreMenuRow(
             }
         }
         Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+    }
+}
+
+@Composable
+private fun StatKpiCard(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = LightSurface,
+        border = BorderStroke(1.dp, LightOutlineVariant),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
