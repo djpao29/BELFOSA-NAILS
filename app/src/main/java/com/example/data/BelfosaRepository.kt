@@ -27,4 +27,27 @@ class BelfosaRepository(private val dao: BelfosaDao) {
     suspend fun deleteTimeBlock(block: TimeBlockEntity) = dao.deleteTimeBlock(block)
 
     suspend fun saveSettings(settings: SalonSettingsEntity) = dao.upsertSettings(settings)
+
+    suspend fun getAllClients(): List<ClientEntity> = dao.getAllClients()
+    suspend fun getAllServices(): List<ServiceEntity> = dao.getAllServices()
+    suspend fun getAllAppointments(): List<AppointmentEntity> = dao.getAllAppointments()
+    suspend fun getAllTimeBlocks(): List<TimeBlockEntity> = dao.getAllTimeBlocks()
+    suspend fun getSettings(): SalonSettingsEntity? = dao.getSettings()
+
+    suspend fun upsertClients(clients: List<ClientEntity>) {
+        if (clients.isNotEmpty()) dao.upsertClients(clients)
+    }
+
+    suspend fun upsertServices(services: List<ServiceEntity>) {
+        if (services.isNotEmpty()) dao.upsertServices(services)
+    }
+
+    suspend fun upsertAppointments(appointments: List<AppointmentEntity>) {
+        if (appointments.isNotEmpty()) dao.upsertAppointments(appointments)
+    }
+
+    suspend fun upsertTimeBlocks(blocks: List<TimeBlockEntity>, replaceAll: Boolean = false) {
+        if (replaceAll) dao.clearTimeBlocks()
+        if (blocks.isNotEmpty()) dao.upsertTimeBlocks(blocks)
+    }
 }

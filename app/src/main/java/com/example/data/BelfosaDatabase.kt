@@ -22,18 +22,22 @@ abstract class BelfosaDatabase : RoomDatabase() {
     abstract fun dao(): BelfosaDao
 
     companion object {
-        @Volatile
-        private var INSTANCE: BelfosaDatabase? = null
+        private val instances = mutableMapOf<String, BelfosaDatabase>()
 
-        fun getInstance(context: Context): BelfosaDatabase {
-            return INSTANCE ?: synchronized(this) {
-                val instance = Room.databaseBuilder(
+        private fun sanitizeDbKey(accountKey: String): String {
+            val cleaned = accountKey.replace(Regex("[^a-zA-Z0-9_-]"), "").take(48)
+            return cleaned.ifBlank { "default" }
+        }
+
+        fun getInstance(context: Context, accountKey: String = "default"): BelfosaDatabase {
+            val safeKey = sanitizeDbKey(accountKey)
+            val dbName = if (safeKey == "default") "belfosa_nails.db" else "belfosa_nails_$safeKey.db"
+            return synchronized(this) {
+                instances[dbName] ?: Room.databaseBuilder(
                     context.applicationContext,
                     BelfosaDatabase::class.java,
-                    "belfosa_nails.db"
-                ).fallbackToDestructiveMigration(dropAllTables = true).build()
-                INSTANCE = instance
-                instance
+                    dbName
+                ).build().also { instances[dbName] = it }
             }
         }
     }

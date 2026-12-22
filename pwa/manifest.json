@@ -4,8 +4,8 @@
   "description": "Sistema elegante de gestión de citas, clientas, servicios, pagos y estadísticas para BELFOSA NAILS.",
   "lang": "es-DO",
   "dir": "ltr",
-  "start_url": "/?source=pwa",
-  "scope": "/",
+  "start_url": "./?source=pwa",
+  "scope": "./",
   "display": "standalone",
   "display_override": ["standalone", "minimal-ui"],
   "orientation": "portrait-primary",
@@ -14,19 +14,19 @@
   "categories": ["business", "lifestyle", "productivity"],
   "icons": [
     {
-      "src": "/icons/icon-192.png",
+      "src": "./icons/icon-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512.png",
+      "src": "./icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icons/icon-512-maskable.png",
+      "src": "./icons/icon-512-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -37,22 +37,22 @@
       "name": "Nueva cita",
       "short_name": "Reservar",
       "description": "Agendar una nueva cita en la agenda",
-      "url": "/nueva-cita?source=shortcut",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "./nueva-cita?source=shortcut",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Agenda de hoy",
       "short_name": "Agenda",
       "description": "Consultar disponibilidad y horarios del día",
-      "url": "/agenda?source=shortcut",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "./agenda?source=shortcut",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     },
     {
       "name": "Clientas",
       "short_name": "Clientas",
       "description": "Abrir directorio y perfiles de clientas",
-      "url": "/clientas?source=shortcut",
-      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
+      "url": "./clientas?source=shortcut",
+      "icons": [{ "src": "./icons/icon-192.png", "sizes": "192x192" }]
     }
   ]
 }

@@ -1,0 +1,203 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net — default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidDateIso(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    // --- Validation Blueprints ---
+    function isValidClient(data, userId) {
+      return data.userId == userId &&
+        data.localId is int && data.localId >= 1 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 40 &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.memberSince is string && data.memberSince.size() <= 40 &&
+        data.avatarUrl is string && data.avatarUrl.size() <= 1024 &&
+        data.baseVisitsCount is int && data.baseVisitsCount >= 0 && data.baseVisitsCount <= 100000 &&
+        data.baseTotalSpent is int && data.baseTotalSpent >= 0 && data.baseTotalSpent <= 100000000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidService(data, userId) {
+      return data.userId == userId &&
+        data.localId is int && data.localId >= 1 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.price is int && data.price >= 0 && data.price <= 10000000 &&
+        data.active is bool &&
+        data.imageKey is string && data.imageKey.size() <= 60 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppointment(data, userId) {
+      return data.userId == userId &&
+        data.localId is int && data.localId >= 1 &&
+        data.clientId is int && data.clientId >= 1 &&
+        data.serviceId is int && data.serviceId >= 1 &&
+        isValidDateIso(data.dateIso) &&
+        data.startHour is int && data.startHour >= 0 && data.startHour <= 23 &&
+        data.startMinute is int && data.startMinute >= 0 && data.startMinute <= 59 &&
+        data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+        data.price is int && data.price >= 0 && data.price <= 10000000 &&
+        data.status in ['CONFIRMADA', 'PENDIENTE', 'COMPLETADA', 'CANCELADA'] &&
+        data.paymentStatus in ['PENDIENTE', 'PAGADO'] &&
+        data.paymentMethod in ['EFECTIVO', 'TRANSFERENCIA', 'TARJETA'] &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTimeBlock(data, userId) {
+      return data.userId == userId &&
+        data.localId is int && data.localId >= 1 &&
+        isValidDateIso(data.dateIso) &&
+        data.startHour is int && data.startHour >= 0 && data.startHour <= 23 &&
+        data.startMinute is int && data.startMinute >= 0 && data.startMinute <= 59 &&
+        data.endHour is int && data.endHour >= 0 && data.endHour <= 23 &&
+        data.endMinute is int && data.endMinute >= 0 && data.endMinute <= 59 &&
+        data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
+        data.fullDay is bool &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSalonSettings(data, userId) {
+      return data.userId == userId &&
+        data.businessName is string && data.businessName.size() >= 1 && data.businessName.size() <= 100 &&
+        data.currencyLabel is string && data.currencyLabel.size() >= 1 && data.currencyLabel.size() <= 40 &&
+        data.pinCode is string && data.pinCode.size() >= 4 && data.pinCode.size() <= 6 && data.pinCode.matches('^[0-9]{4,6}$') &&
+        data.openHour is int && data.openHour >= 0 && data.openHour <= 23 &&
+        data.openMinute is int && data.openMinute >= 0 && data.openMinute <= 59 &&
+        data.closeHour is int && data.closeHour >= 0 && data.closeHour <= 23 &&
+        data.closeMinute is int && data.closeMinute >= 0 && data.closeMinute <= 59 &&
+        data.lunchStartHour is int && data.lunchStartHour >= 0 && data.lunchStartHour <= 23 &&
+        data.lunchStartMinute is int && data.lunchStartMinute >= 0 && data.lunchStartMinute <= 59 &&
+        data.lunchEndHour is int && data.lunchEndHour >= 0 && data.lunchEndHour <= 23 &&
+        data.lunchEndMinute is int && data.lunchEndMinute >= 0 && data.lunchEndMinute <= 59 &&
+        data.bufferMinutes is int && data.bufferMinutes >= 0 && data.bufferMinutes <= 180 &&
+        data.workingDaysCsv is string && data.workingDaysCsv.size() >= 1 && data.workingDaysCsv.size() <= 30 &&
+        data.notificationsEnabled is bool &&
+        data.lastBackupLabel is string && data.lastBackupLabel.size() <= 80 &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- User-Scoped Subcollections (Zero-Trust Multi-Tenant Isolation) ---
+    match /users/{userId} {
+
+      match /clients/{clientId} {
+        allow get: if isOwner(userId) && isValidId(clientId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(clientId) &&
+          incoming().keys().hasAll(['userId', 'localId', 'name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'createdAt', 'updatedAt']) &&
+          isValidClient(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(clientId) &&
+          isValidClient(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().localId == existing().localId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(clientId);
+      }
+
+      match /services/{serviceId} {
+        allow get: if isOwner(userId) && isValidId(serviceId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(serviceId) &&
+          incoming().keys().hasAll(['userId', 'localId', 'name', 'durationMinutes', 'price', 'active', 'imageKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'name', 'durationMinutes', 'price', 'active', 'imageKey', 'createdAt', 'updatedAt']) &&
+          isValidService(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(serviceId) &&
+          isValidService(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().localId == existing().localId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'durationMinutes', 'price', 'active', 'imageKey', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(serviceId);
+      }
+
+      match /appointments/{appointmentId} {
+        allow get: if isOwner(userId) && isValidId(appointmentId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(appointmentId) &&
+          incoming().keys().hasAll(['userId', 'localId', 'clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'createdAt', 'updatedAt']) &&
+          isValidAppointment(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(appointmentId) &&
+          isValidAppointment(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().localId == existing().localId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(appointmentId);
+      }
+
+      match /timeBlocks/{blockId} {
+        allow get: if isOwner(userId) && isValidId(blockId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(blockId) &&
+          incoming().keys().hasAll(['userId', 'localId', 'dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'createdAt', 'updatedAt']) &&
+          isValidTimeBlock(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(blockId) &&
+          isValidTimeBlock(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().localId == existing().localId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(blockId);
+      }
+
+      match /settings/{settingsId} {
+        allow get: if isOwner(userId) && isValidId(settingsId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(settingsId) &&
+          incoming().keys().hasAll(['userId', 'businessName', 'currencyLabel', 'pinCode', 'openHour', 'openMinute', 'closeHour', 'closeMinute', 'lunchStartHour', 'lunchStartMinute', 'lunchEndHour', 'lunchEndMinute', 'bufferMinutes', 'workingDaysCsv', 'notificationsEnabled', 'lastBackupLabel', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'businessName', 'currencyLabel', 'pinCode', 'openHour', 'openMinute', 'closeHour', 'closeMinute', 'lunchStartHour', 'lunchStartMinute', 'lunchEndHour', 'lunchEndMinute', 'bufferMinutes', 'workingDaysCsv', 'notificationsEnabled', 'lastBackupLabel', 'createdAt', 'updatedAt']) &&
+          isValidSalonSettings(incoming(), userId);
+        allow update: if isOwner(userId) && isValidId(settingsId) &&
+          isValidSalonSettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'currencyLabel', 'pinCode', 'openHour', 'openMinute', 'closeHour', 'closeMinute', 'lunchStartHour', 'lunchStartMinute', 'lunchEndHour', 'lunchEndMinute', 'bufferMinutes', 'workingDaysCsv', 'notificationsEnabled', 'lastBackupLabel', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(settingsId);
+      }
+    }
+  }
+}

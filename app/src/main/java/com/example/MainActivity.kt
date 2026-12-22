@@ -2,8 +2,10 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -24,14 +26,21 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -41,11 +50,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.BelfosaDatabase
 import com.example.data.BelfosaRepository
+import com.example.data.FirestoreSyncRepository
 import com.example.data.NetworkMonitor
 import com.example.ui.components.BelfosaBottomNav
 import com.example.ui.components.BelfosaNavigationRail
 import com.example.ui.components.Routes
 import com.example.ui.screens.AgendaScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BienvenidaScreen
 import com.example.ui.screens.CalendarioBloqueosScreen
 import com.example.ui.screens.ClientasScreen
@@ -58,31 +69,84 @@ import com.example.ui.screens.MasIngresosScreen
 import com.example.ui.screens.NuevaCitaScreen
 import com.example.ui.screens.ServiciosScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.signOutGoogle
 import com.example.ui.theme.BelfosaNailsTheme
 import com.example.ui.theme.LightSurface
 import com.example.viewmodel.BelfosaViewModel
-import com.example.viewmodel.BelfosaViewModelFactory
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
+    val listener = FirebaseAuth.AuthStateListener { auth ->
+        trySend(auth.currentUser)
+    }
+    addAuthStateListener(listener)
+    awaitClose { removeAuthStateListener(listener) }
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val db = BelfosaDatabase.getInstance(applicationContext)
-        val repository = BelfosaRepository(db.dao())
-        val networkMonitor = NetworkMonitor(applicationContext)
-
         setContent {
             BelfosaNailsTheme {
-                val vm: BelfosaViewModel = viewModel(
-                    factory = BelfosaViewModelFactory(
-                        repository = repository,
-                        networkMonitor = networkMonitor
-                    )
-                )
-                BelfosaAppRoot(vm = vm)
+                BelfosaAuthGate()
             }
         }
+    }
+}
+
+@Composable
+private fun BelfosaAuthGate(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    var showSplash by rememberSaveable { mutableStateOf(true) }
+
+    if (showSplash) {
+        SplashScreen(
+            businessName = "BELFOSA NAILS",
+            onFinished = { showSplash = false }
+        )
+        return
+    }
+
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = { })
+        return
+    }
+
+    key(user.uid) {
+        val vm: BelfosaViewModel = viewModel(
+            key = user.uid,
+            factory = viewModelFactory {
+                initializer {
+                    val app = checkNotNull(this[APPLICATION_KEY]) {
+                        "APPLICATION_KEY missing from CreationExtras"
+                    }
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    val firestore = FirebaseFirestore.getInstance(databaseId)
+                    val localDb = BelfosaDatabase.getInstance(app, user.uid)
+                    BelfosaViewModel(
+                        repository = BelfosaRepository(localDb.dao()),
+                        networkMonitor = NetworkMonitor(app),
+                        firestoreSync = FirestoreSyncRepository(firestore),
+                        currentUserId = user.uid,
+                        currentUserEmail = user.email.orEmpty()
+                    )
+                }
+            }
+        )
+        BelfosaAppRoot(vm = vm)
     }
 }
 
@@ -90,7 +154,41 @@ class MainActivity : ComponentActivity() {
 private fun BelfosaAppRoot(vm: BelfosaViewModel) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
-    var showSplash by rememberSaveable { mutableStateOf(true) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                val json = vm.exportBackupJson()
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(json.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                vm.showMessage("Copia JSON exportada correctamente")
+            }.onFailure {
+                vm.showMessage("No se pudo guardar el archivo de respaldo")
+            }
+        }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                    ?: error("No se pudo leer el archivo")
+            }.onSuccess { rawJson ->
+                vm.importBackupJson(rawJson)
+            }.onFailure {
+                vm.showMessage("No se pudo abrir el archivo de respaldo")
+            }
+        }
+    }
 
     LaunchedEffect(uiState.snackbarMessage) {
         val msg = uiState.snackbarMessage
@@ -98,14 +196,6 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
             snackbarHostState.showSnackbar(msg)
             vm.clearSnackbar()
         }
-    }
-
-    if (showSplash) {
-        SplashScreen(
-            businessName = uiState.settings.businessName,
-            onFinished = { showSplash = false }
-        )
-        return
     }
 
     if (!uiState.isUnlocked) {
@@ -359,8 +449,23 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         settings = uiState.settings,
                         syncState = uiState.syncState,
                         pendingChangesCount = uiState.pendingChangesCount,
+                        userEmail = uiState.userEmail,
                         onSaveSettings = vm::saveSettings,
                         onSyncNow = { vm.syncNow() },
+                        onExportBackup = {
+                            exportLauncher.launch("belfosa-nails-respaldo.json")
+                        },
+                        onImportBackup = {
+                            importLauncher.launch(arrayOf("application/json", "text/plain"))
+                        },
+                        onSignOut = {
+                            scope.launch {
+                                withContext(NonCancellable) {
+                                    vm.flushBeforeSignOut()
+                                }
+                                signOutGoogle(credentialManager, scope)
+                            }
+                        },
                         onBack = { navController.popBackStack() }
                     )
                 }

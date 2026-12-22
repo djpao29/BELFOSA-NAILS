@@ -22,23 +22,37 @@
 ## Mejoras de esta versión
 
 - Navegación adaptable: barra inferior fija en teléfonos Android (`< 600.dp`) y `NavigationRail` lateral en tablets/computadoras (`>= 600.dp`).
-- Monitoreo real de red con `ConnectivityManager` y arquitectura `SyncGateway` lista para conectar un backend real.
-- Paquete base **PWA** validado (`index.html`, `manifest.webmanifest`, `manifest.json`, `sw.js`, iconos `192/512/maskable`, `IndexedDB` y adaptador de sincronización).
-- Auditoría de seguridad limpia: sin claves, contraseñas ni archivos `.env` en los paquetes.
+- **Persistencia permanente y sincronización real en la nube:**
+  - Base local permanente **Room SQLite** en Android (sin migraciones destructivas) y **IndexedDB + `navigator.storage.persist()`** en la base PWA (Android e iPhone).
+  - Inicio de sesión con **Google Sign-In** (Jetpack Credential Manager) y sincronización en tiempo real con **Firebase Firestore** aislada por usuario (`/users/{userId}/...`).
+  - Recuperación automática al reinstalar o cambiar de dispositivo, y cola offline que sincroniza al recuperar conexión.
+  - **Copias de seguridad portables JSON** (Exportar / Restaurar sin permisos de almacenamiento) compatibles entre Android y PWA.
+- Monitoreo real de red con `ConnectivityManager`.
+- Paquete base **PWA** optimizado para **Android (Chrome)** e **iPhone (Safari)**:
+  - `manifest.webmanifest` / `manifest.json` con rutas relativas compatibles con GitHub Pages.
+  - `sw.js` con caché *offline* del App Shell (incluyendo `apple-touch-icon-180.png`).
+  - Icono opaco `180×180` para iOS y 5 splash screens (`apple-touch-startup-image`) sobre `#FFFCFA`.
+  - Detección automática de iOS Safari con guía paso a paso de instalación, soporte `safe-area-inset-*`, estado de `navigator.storage.persist()` y detección de modo `standalone`.
+  - Esquema **IndexedDB** (`src/db/indexedDb.ts`) y adaptador compartido con Firestore (`src/services/firestoreSyncAdapter.ts`).
+- Auditoría de seguridad limpia: reglas Firestore probadas en emulador (`4/4 pass`), sin claves privadas ni archivos `.env` en los paquetes.
 
 ## Requisitos de instalación
 
 - **Android (APK):** Android 7.0 (API 24) o superior.
-- **PWA (navegador):** Google Chrome en Android (u otro navegador moderno) servido sobre **HTTPS** o `http://localhost`.
+- **PWA (Android / iPhone):** servidor con **HTTPS** (p. ej. GitHub Pages, Netlify o Cloudflare Pages) o `http://localhost` para pruebas.
+  - **Android:** Google Chrome.
+  - **iPhone / iPad:** Safari (iOS 16.4+ si en el futuro se activan notificaciones *push*).
 
-## Cómo instalar la PWA en Android
+## Cómo instalar la PWA
 
-1. Descomprime `belfosa-nails-v1.0.0-pwa-bundle.zip` y publícalo en un hosting HTTPS (GitHub Pages, Netlify o Cloudflare Pages).
-2. Ábrelo desde **Google Chrome en Android**.
-3. Pulsa **Instalar** o menú `⋮` → **Instalar aplicación** para usarlo en modo independiente (`standalone`).
+> **Importante:** ni iPhone ni Chrome pueden instalar una PWA directamente desde un archivo ZIP o APK descargado de GitHub Releases. Primero publica el contenido de `belfosa-nails-v1.0.0-pwa-bundle.zip` en una URL con **HTTPS** (por ejemplo, activando **GitHub Pages** en este mismo repositorio).
+
+- **Android (Chrome):** abre la URL HTTPS → pulsa **Instalar** o menú `⋮` → **Instalar aplicación**.
+- **iPhone (Safari):** abre la URL HTTPS en **Safari** → toca **Compartir** (`↑`) → **Añadir a pantalla de inicio** → **Añadir**.
 
 ## Notas / problemas conocidos
 
 - El archivo `belfosa-nails-v1.0.0-android-debug.apk` es un **APK real y funcional firmado con certificado de depuración** (ideal para instalación y pruebas directas). Para distribuirlo en Google Play, fírmalo con tu propio keystore de producción.
-- El paquete `belfosa-nails-v1.0.0-pwa-bundle.zip` incluye el shell instalable, iconos, manifest, Service Worker, esquema **IndexedDB** y adaptador de sincronización; la interfaz completa interactiva de esta versión reside en la app Android nativa (Kotlin + Jetpack Compose).
+- El paquete `belfosa-nails-v1.0.0-pwa-bundle.zip` incluye el shell instalable para Android e iPhone, iconos, splash screens, manifest, Service Worker, esquema **IndexedDB** y adaptador de sincronización; la interfaz completa interactiva de esta versión reside en la app Android nativa (Kotlin + Jetpack Compose).
+- En **Safari (iOS)**: no existe `beforeinstallprompt`, no se soporta *Background Sync API* (sincroniza al recuperar conexión o reabrir la app) y las notificaciones *push* requieren iOS 16.4+ una vez añadida la app a la pantalla de inicio.
 - La sincronización remota en la nube y las notificaciones *push* requieren conectar un backend real al contrato `SyncGateway` / `BackendSyncAdapter`.

@@ -1,0 +1,130 @@
+{
+  "entities": {
+    "ClientRecord": {
+      "title": "ClientRecord",
+      "description": "Ficha de clienta del estudio BELFOSA NAILS sincronizada por usuario.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "UID del propietario autenticado con Google." },
+        "localId": { "type": "integer", "description": "Identificador numérico local estable para relaciones con citas." },
+        "name": { "type": "string", "description": "Nombre completo de la clienta." },
+        "phone": { "type": "string", "description": "Teléfono de contacto." },
+        "notes": { "type": "string", "description": "Preferencias y notas de atención." },
+        "memberSince": { "type": "string", "description": "Mes y año de registro." },
+        "avatarUrl": { "type": "string", "description": "URL opcional del avatar." },
+        "baseVisitsCount": { "type": "integer", "description": "Visitas históricas previas." },
+        "baseTotalSpent": { "type": "integer", "description": "Gasto histórico previo en RD$." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Fecha de creación (FieldValue.serverTimestamp())." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Última actualización (FieldValue.serverTimestamp())." }
+      },
+      "required": ["userId", "localId", "name", "phone", "notes", "memberSince", "avatarUrl", "baseVisitsCount", "baseTotalSpent", "createdAt", "updatedAt"]
+    },
+    "ServiceRecord": {
+      "title": "ServiceRecord",
+      "description": "Servicio del catálogo de BELFOSA NAILS.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "name": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "price": { "type": "integer" },
+        "active": { "type": "boolean" },
+        "imageKey": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "name", "durationMinutes", "price", "active", "imageKey", "createdAt", "updatedAt"]
+    },
+    "AppointmentRecord": {
+      "title": "AppointmentRecord",
+      "description": "Cita agendada con estado, cobro y método de pago.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "clientId": { "type": "integer" },
+        "serviceId": { "type": "integer" },
+        "dateIso": { "type": "string" },
+        "startHour": { "type": "integer" },
+        "startMinute": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "price": { "type": "integer" },
+        "status": { "type": "string", "enum": ["CONFIRMADA", "PENDIENTE", "COMPLETADA", "CANCELADA"] },
+        "paymentStatus": { "type": "string", "enum": ["PENDIENTE", "PAGADO"] },
+        "paymentMethod": { "type": "string", "enum": ["EFECTIVO", "TRANSFERENCIA", "TARJETA"] },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "clientId", "serviceId", "dateIso", "startHour", "startMinute", "durationMinutes", "price", "status", "paymentStatus", "paymentMethod", "notes", "createdAt", "updatedAt"]
+    },
+    "TimeBlockRecord": {
+      "title": "TimeBlockRecord",
+      "description": "Bloqueo horario o día feriado en la agenda.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localId": { "type": "integer" },
+        "dateIso": { "type": "string" },
+        "startHour": { "type": "integer" },
+        "startMinute": { "type": "integer" },
+        "endHour": { "type": "integer" },
+        "endMinute": { "type": "integer" },
+        "reason": { "type": "string" },
+        "fullDay": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "localId", "dateIso", "startHour", "startMinute", "endHour", "endMinute", "reason", "fullDay", "createdAt", "updatedAt"]
+    },
+    "SalonSettingsRecord": {
+      "title": "SalonSettingsRecord",
+      "description": "Configuración general y preferencias del salón.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "businessName": { "type": "string" },
+        "currencyLabel": { "type": "string" },
+        "pinCode": { "type": "string" },
+        "openHour": { "type": "integer" },
+        "openMinute": { "type": "integer" },
+        "closeHour": { "type": "integer" },
+        "closeMinute": { "type": "integer" },
+        "lunchStartHour": { "type": "integer" },
+        "lunchStartMinute": { "type": "integer" },
+        "lunchEndHour": { "type": "integer" },
+        "lunchEndMinute": { "type": "integer" },
+        "bufferMinutes": { "type": "integer" },
+        "workingDaysCsv": { "type": "string" },
+        "notificationsEnabled": { "type": "boolean" },
+        "lastBackupLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "businessName", "currencyLabel", "pinCode", "openHour", "openMinute", "closeHour", "closeMinute", "lunchStartHour", "lunchStartMinute", "lunchEndHour", "lunchEndMinute", "bufferMinutes", "workingDaysCsv", "notificationsEnabled", "lastBackupLabel", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/clients/{clientId}": {
+      "schema": { "$ref": "ClientRecord" },
+      "description": "Clientas privadas del estudio aisladas por usuario autenticado."
+    },
+    "/users/{userId}/services/{serviceId}": {
+      "schema": { "$ref": "ServiceRecord" },
+      "description": "Catálogo de servicios del estudio por usuario."
+    },
+    "/users/{userId}/appointments/{appointmentId}": {
+      "schema": { "$ref": "AppointmentRecord" },
+      "description": "Citas, pagos y estados de agenda por usuario."
+    },
+    "/users/{userId}/timeBlocks/{blockId}": {
+      "schema": { "$ref": "TimeBlockRecord" },
+      "description": "Bloqueos de horario y días no laborales por usuario."
+    },
+    "/users/{userId}/settings/{settingsId}": {
+      "schema": { "$ref": "SalonSettingsRecord" },
+      "description": "Configuración y respaldo del salón (documento 'salon')."
+    }
+  }
+}

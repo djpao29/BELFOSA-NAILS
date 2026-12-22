@@ -9,8 +9,8 @@ export interface BackendSyncAdapter {
 }
 
 /**
- * Conector preparado para sincronizar la cola local de IndexedDB con un backend real
- * (REST API, Supabase o Firebase) cuando el dispositivo recupera conexión a Internet.
+ * Sincroniza la cola local de IndexedDB con Firestore u otro backend real
+ * cuando el dispositivo recupera conexión o el usuario vuelve a abrir la app.
  */
 export async function flushSyncQueue(adapter: BackendSyncAdapter): Promise<number> {
   if (!navigator.onLine) return 0;
@@ -24,19 +24,35 @@ export async function flushSyncQueue(adapter: BackendSyncAdapter): Promise<numbe
   return syncedIds.length;
 }
 
+/**
+ * Registra listeners compatibles con Android Chrome y Safari iOS.
+ * Safari en iPhone no soporta Background Sync API, por lo que usamos
+ * online + visibilitychange + pagehide como respaldo automático.
+ */
 export function registerAutoSyncListener(adapter: BackendSyncAdapter): () => void {
-  const handleOnline = () => {
+  const handleTrigger = () => {
     void flushSyncQueue(adapter);
   };
-
-  window.addEventListener("online", handleOnline);
-  navigator.serviceWorker?.addEventListener("message", (event) => {
-    if (event.data?.type === "FLUSH_SYNC_QUEUE") {
-      void flushSyncQueue(adapter);
+  const handleVisibility = () => {
+    if (document.visibilityState === "visible") {
+      handleTrigger();
     }
-  });
+  };
+  const handleSwMessage = (event: MessageEvent) => {
+    if (event.data?.type === "FLUSH_SYNC_QUEUE") {
+      handleTrigger();
+    }
+  };
+
+  window.addEventListener("online", handleTrigger);
+  window.addEventListener("pagehide", handleTrigger);
+  document.addEventListener("visibilitychange", handleVisibility);
+  navigator.serviceWorker?.addEventListener("message", handleSwMessage);
 
   return () => {
-    window.removeEventListener("online", handleOnline);
+    window.removeEventListener("online", handleTrigger);
+    window.removeEventListener("pagehide", handleTrigger);
+    document.removeEventListener("visibilitychange", handleVisibility);
+    navigator.serviceWorker?.removeEventListener("message", handleSwMessage);
   };
 }

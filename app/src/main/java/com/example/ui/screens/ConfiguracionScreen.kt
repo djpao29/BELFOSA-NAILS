@@ -57,20 +57,22 @@ import com.example.ui.theme.LightSurfaceContainerLow
 import com.example.ui.theme.OnFueraHorario
 import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatTime12h
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun ConfiguracionScreen(
     settings: SalonSettingsEntity,
     syncState: SyncState = SyncState.SYNCED,
     pendingChangesCount: Int = 0,
+    userEmail: String = "",
     onSaveSettings: (SalonSettingsEntity, String) -> Unit,
     onSyncNow: () -> Unit = {},
+    onExportBackup: () -> Unit = {},
+    onImportBackup: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
+    var showSignOutDialog by remember { mutableStateOf(false) }
 
     val workingSet = remember(settings.workingDaysCsv) {
         settings.workingDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -270,7 +272,7 @@ fun ConfiguracionScreen(
                             }
                             HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
                             SettingRow(
-                                label = "Copia de seguridad",
+                                label = "Copia en la nube",
                                 subtitle = "Última copia: ${settings.lastBackupLabel}"
                             ) {
                                 Surface(
@@ -279,14 +281,7 @@ fun ConfiguracionScreen(
                                     border = BorderStroke(1.dp, LightOutlineVariant),
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .clickable {
-                                            val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
-                                            onSaveSettings(
-                                                settings.copy(lastBackupLabel = "Hoy, $timeStr"),
-                                                "Copia de seguridad completada"
-                                            )
-                                            onSyncNow()
-                                        }
+                                        .clickable { onSyncNow() }
                                         .testTag("settings_backup_button")
                                 ) {
                                     Text(
@@ -295,6 +290,46 @@ fun ConfiguracionScreen(
                                         color = LightPrimary,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
                                     )
+                                }
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                            SettingRow(
+                                label = "Respaldo portable (JSON)",
+                                subtitle = "Compatible con Android y PWA en iPhone"
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = onExportBackup,
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, LightOutlineVariant),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("settings_export_json_button")
+                                    ) {
+                                        Text("Exportar", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
+                                    }
+                                    OutlinedButton(
+                                        onClick = onImportBackup,
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, LightOutlineVariant),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.testTag("settings_import_json_button")
+                                    ) {
+                                        Text("Restaurar", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
+                                    }
+                                }
+                            }
+                            if (userEmail.isNotBlank()) {
+                                HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                                SettingRow(
+                                    label = "Cuenta conectada",
+                                    subtitle = "$userEmail · Sesión persistente y datos aislados"
+                                ) {
+                                    TextButton(
+                                        onClick = { showSignOutDialog = true },
+                                        modifier = Modifier.testTag("settings_signout_button")
+                                    ) {
+                                        Text("Cerrar sesión", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
+                                    }
                                 }
                             }
                         }
@@ -336,6 +371,40 @@ fun ConfiguracionScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPinDialog = false }) { Text("Cancelar", color = LightPrimary) }
+            }
+        )
+    }
+
+    if (showSignOutDialog) {
+        AlertDialog(
+            onDismissRequest = { showSignOutDialog = false },
+            containerColor = LightSurface,
+            title = { Text("Cerrar sesión", style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Text(
+                    text = if (pendingChangesCount > 0) {
+                        "Tienes $pendingChangesCount cambio(s) locales pendientes. Intentaremos sincronizarlos antes de salir; tus datos locales de esta cuenta permanecerán guardados en este teléfono."
+                    } else {
+                        "Tus datos están protegidos en la nube y en este dispositivo. Podrás recuperarlos al volver a iniciar sesión con tu cuenta de Google."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showSignOutDialog = false
+                        onSignOut()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightPrimary)
+                ) {
+                    Text("Salir de la cuenta")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutDialog = false }) { Text("Cancelar", color = LightPrimary) }
             }
         )
     }
