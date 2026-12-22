@@ -1,0 +1,6 @@
+b049aee0df66187f3a0da316fe6eed2d9eaae20e1afc9f3b1b5c615d698b029e  DOCUMENTACION_TECNICA.md
+6ce61be468498b8555dbe9b5d63e20e7a634a4df106793991b89bbeea455a339  README.md
+fdb0bdba64042c0426b3ede459003b9113c58c3ea70ec12433b53355c3f8fa7e  RELEASE_NOTES_v1.1.0.md
+743f3abf1db5eb7d4160cc27cf738502318636874bde1edae1c32756f2752a0f  belfosa-nails-v1.1.0-android-debug.apk
+c01f45884b667e0590cd31d1a6cb3d23c0fc1c946a11884d5fc1d34a9a1809df  belfosa-nails-v1.1.0-pwa-bundle.zip
+4bde02dc576c8418da18a2daf7efa91267320079b64fe2d79af289b2c4881b92  belfosa-nails-v1.1.0-source.zip
