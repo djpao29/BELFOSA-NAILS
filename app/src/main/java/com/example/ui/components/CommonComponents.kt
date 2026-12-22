@@ -1,0 +1,444 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Spa
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Group
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Spa
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.SubcomposeAsyncImage
+import com.example.R
+import com.example.data.AppointmentStatus
+import com.example.ui.theme.Disponible
+import com.example.ui.theme.DisponibleContainer
+import com.example.ui.theme.FueraHorario
+import com.example.ui.theme.LightOutlineVariant
+import com.example.ui.theme.LightPrimary
+import com.example.ui.theme.LightPrimaryContainer
+import com.example.ui.theme.LightSurface
+import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.Ocupado
+import com.example.ui.theme.OcupadoContainer
+import com.example.ui.theme.OnDisponibleContainer
+import com.example.ui.theme.OnFueraHorario
+import com.example.ui.theme.OnOcupado
+import com.example.ui.theme.OnOcupadoContainer
+import com.example.ui.theme.OnPendiente
+import com.example.ui.theme.OnPendienteContainer
+import com.example.ui.theme.Pendiente
+import com.example.ui.theme.PendienteContainer
+import com.example.ui.theme.RosaEmpolvado
+
+object Routes {
+    const val BIENVENIDA = "bienvenida"
+    const val INICIO = "inicio"
+    const val AGENDA = "agenda"
+    const val CALENDARIO = "calendario"
+    const val CLIENTAS = "clientas"
+    const val DETALLE_CLIENTA = "detalle_clienta/{clientId}"
+    const val DETALLE_CITA = "detalle_cita/{appointmentId}"
+    const val NUEVA_CITA = "nueva_cita?clientId={clientId}&date={date}&hour={hour}&minute={minute}&editId={editId}"
+    const val SERVICIOS = "servicios"
+    const val CONFIRMACION = "confirmacion/{appointmentId}"
+    const val MAS = "mas"
+    const val CONFIGURACION = "configuracion"
+
+    fun detalleClienta(clientId: Long) = "detalle_clienta/$clientId"
+    fun detalleCita(appointmentId: Long) = "detalle_cita/$appointmentId"
+    fun confirmacion(appointmentId: Long) = "confirmacion/$appointmentId"
+    fun nuevaCita(
+        clientId: Long = -1L,
+        date: String = "",
+        hour: Int = -1,
+        minute: Int = -1,
+        editId: Long = -1L
+    ) = "nueva_cita?clientId=$clientId&date=$date&hour=$hour&minute=$minute&editId=$editId"
+}
+
+private data class BottomNavTab(
+    val route: String,
+    val label: String,
+    val activeIcon: ImageVector,
+    val inactiveIcon: ImageVector,
+    val testTag: String
+)
+
+private val mainTabs = listOf(
+    BottomNavTab(Routes.INICIO, "Inicio", Icons.Filled.Home, Icons.Outlined.Home, "nav_inicio"),
+    BottomNavTab(Routes.AGENDA, "Agenda", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_agenda"),
+    BottomNavTab(Routes.CLIENTAS, "Clientas", Icons.Filled.Group, Icons.Outlined.Group, "nav_clientas"),
+    BottomNavTab(Routes.SERVICIOS, "Servicios", Icons.Filled.Spa, Icons.Outlined.Spa, "nav_servicios"),
+    BottomNavTab(Routes.MAS, "Más", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_mas")
+)
+
+@Composable
+fun BelfosaBottomNav(
+    currentRoute: String,
+    onNavigate: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = LightSurface,
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column {
+            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                mainTabs.forEach { tab ->
+                    val isSelected = currentRoute == tab.route
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { if (!isSelected) onNavigate(tab.route) }
+                            .semantics { selected = isSelected }
+                            .testTag(tab.testTag)
+                            .padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (isSelected) LightPrimaryContainer else Color.Transparent)
+                                .padding(horizontal = 14.dp, vertical = 3.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                contentDescription = tab.label,
+                                tint = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ContextualHeader(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingIcon: ImageVector? = null,
+    trailingContentDescription: String? = null,
+    trailingTestTag: String? = null,
+    onTrailingClick: (() -> Unit)? = null
+) {
+    Column(modifier = modifier.fillMaxWidth().background(LightSurface)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("header_back_button")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(LightSurfaceContainerLow),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = "Volver",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (trailingIcon != null && onTrailingClick != null) {
+                IconButton(
+                    onClick = onTrailingClick,
+                    modifier = Modifier.testTag(trailingTestTag ?: "header_trailing_button")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(LightSurfaceContainerLow),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = trailingIcon,
+                            contentDescription = trailingContentDescription,
+                            tint = LightPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+            } else {
+                Spacer(modifier = Modifier.width(48.dp))
+            }
+        }
+        HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+    }
+}
+
+@Composable
+fun StatusPill(
+    text: String,
+    backgroundColor: Color,
+    contentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(backgroundColor)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+fun AppointmentStatusBadge(
+    statusName: String,
+    modifier: Modifier = Modifier,
+    useOccupiedStyle: Boolean = false
+) {
+    val status = runCatching { AppointmentStatus.valueOf(statusName) }.getOrDefault(AppointmentStatus.CONFIRMADA)
+    when {
+        useOccupiedStyle && status == AppointmentStatus.CONFIRMADA -> StatusPill("Ocupado", Ocupado, OnOcupado, modifier)
+        status == AppointmentStatus.CONFIRMADA -> StatusPill("Confirmada", DisponibleContainer, OnDisponibleContainer, modifier)
+        status == AppointmentStatus.PENDIENTE && useOccupiedStyle -> StatusPill("Pendiente", Pendiente, OnPendiente, modifier)
+        status == AppointmentStatus.PENDIENTE -> StatusPill("Pendiente", PendienteContainer, OnPendienteContainer, modifier)
+        status == AppointmentStatus.COMPLETADA -> StatusPill("Completada", DisponibleContainer, Disponible, modifier)
+        status == AppointmentStatus.CANCELADA -> StatusPill("Cancelada", OcupadoContainer, OnOcupadoContainer, modifier)
+    }
+}
+
+@Composable
+fun ActiveBadge(isActive: Boolean, modifier: Modifier = Modifier) {
+    if (isActive) {
+        StatusPill("Activo", DisponibleContainer, OnDisponibleContainer, modifier)
+    } else {
+        StatusPill("Inactivo", FueraHorario, OnFueraHorario, modifier)
+    }
+}
+
+@Composable
+fun ClientAvatar(
+    name: String,
+    avatarUrl: String,
+    size: Dp = 48.dp,
+    borderWidth: Dp = 1.dp,
+    modifier: Modifier = Modifier
+) {
+    val initials = name.trim()
+        .split(" ")
+        .filter { it.isNotBlank() }
+        .take(2)
+        .joinToString("") { it.first().uppercaseChar().toString() }
+        .ifEmpty { "BN" }
+
+    val fallbackContent: @Composable () -> Unit = {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(LightPrimaryContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initials,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .border(borderWidth, RosaEmpolvado, CircleShape)
+            .background(LightPrimaryContainer),
+        contentAlignment = Alignment.Center
+    ) {
+        if (avatarUrl.isNotBlank()) {
+            SubcomposeAsyncImage(
+                model = avatarUrl,
+                contentDescription = name,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(size)
+                    .clip(CircleShape),
+                loading = { fallbackContent() },
+                error = { fallbackContent() }
+            )
+        } else {
+            fallbackContent()
+        }
+    }
+}
+
+@Composable
+fun ServiceThumbnail(
+    imageKey: String,
+    contentDescription: String,
+    size: Dp = 76.dp,
+    modifier: Modifier = Modifier
+) {
+    val resId = when (imageKey) {
+        "manicura" -> R.drawable.img_service_manicura
+        "pedicura" -> R.drawable.img_service_pedicura
+        "acrilicas", "polygel" -> R.drawable.img_service_acrilicas
+        else -> null
+    }
+    if (resId != null) {
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Crop,
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(10.dp))
+                .border(BorderStroke(1.dp, LightOutlineVariant), RoundedCornerShape(10.dp))
+        )
+    } else {
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(RoundedCornerShape(10.dp))
+                .background(LightSurfaceContainerLow)
+                .border(BorderStroke(1.dp, LightOutlineVariant), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Spa,
+                contentDescription = contentDescription,
+                tint = LightPrimary,
+                modifier = Modifier.size(28.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun EmptyStateCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = LightSurfaceContainerLow,
+        border = BorderStroke(1.dp, LightOutlineVariant),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(LightPrimaryContainer),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = LightPrimary,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}

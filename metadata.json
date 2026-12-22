@@ -1,0 +1,6 @@
+{
+  "name": "Belfosa Nails",
+  "description": "Gestión elegante de citas, clientas, servicios e ingresos para el estudio BELFOSA NAILS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
