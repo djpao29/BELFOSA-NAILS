@@ -37,14 +37,23 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
+import androidx.compose.ui.text.style.TextAlign
 import com.example.data.SyncState
+import com.example.viewmodel.DemoDataSummary
+import com.example.viewmodel.RealDataSummary
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,6 +197,7 @@ fun BelfosaBottomNav(
 @Composable
 fun BelfosaNavigationRail(
     currentRoute: String,
+    businessName: String,
     onNavigate: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -211,7 +221,7 @@ fun BelfosaNavigationRail(
                 // Brand emblem header
                 Image(
                     painter = painterResource(id = R.drawable.ic_belfosa_emblem),
-                    contentDescription = "BELFOSA NAILS",
+                    contentDescription = businessName,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(44.dp)
@@ -547,10 +557,176 @@ fun ServiceThumbnail(
 }
 
 @Composable
+fun DemoBadge(
+    label: String = "DEMOSTRACIÓN",
+    modifier: Modifier = Modifier
+) {
+    StatusPill(
+        text = label,
+        backgroundColor = PendienteContainer,
+        contentColor = OnPendienteContainer,
+        modifier = modifier.testTag("demo_badge")
+    )
+}
+
+@Composable
+fun DemoDataBanner(
+    demoSummary: DemoDataSummary,
+    onCleanupClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (!demoSummary.hasDemoData) return
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = PendienteContainer,
+        border = BorderStroke(1.dp, OnPendienteContainer.copy(alpha = 0.25f)),
+        modifier = modifier.fillMaxWidth().testTag("demo_data_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f).padding(end = 8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Science,
+                    contentDescription = null,
+                    tint = OnPendienteContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = "Ejemplo de demostración activo",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnPendienteContainer
+                    )
+                    Text(
+                        text = "No se incluye en ingresos ni estadísticas reales.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnPendienteContainer.copy(alpha = 0.85f)
+                    )
+                }
+            }
+            TextButton(
+                onClick = onCleanupClick,
+                modifier = Modifier.testTag("demo_banner_cleanup_button")
+            ) {
+                Text(
+                    text = "Eliminar",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OnPendienteContainer
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun DemoDataCleanupDialog(
+    demoSummary: DemoDataSummary,
+    realSummary: RealDataSummary,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = LightSurface,
+        title = {
+            Text(
+                text = "Eliminar datos de demostración",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Antes de borrar se guardará automáticamente una copia de seguridad local.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = OcupadoContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = "Se eliminarán (${demoSummary.totalCount} ejemplo${if (demoSummary.totalCount == 1) "" else "s"}):",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OnOcupadoContainer
+                        )
+                        if (demoSummary.clientsCount > 0) {
+                            Text("• ${demoSummary.clientsCount} clienta(s) de demostración", style = MaterialTheme.typography.bodySmall, color = OnOcupadoContainer)
+                        }
+                        if (demoSummary.servicesCount > 0) {
+                            Text("• ${demoSummary.servicesCount} servicio(s) de demostración", style = MaterialTheme.typography.bodySmall, color = OnOcupadoContainer)
+                        }
+                        if (demoSummary.appointmentsCount > 0) {
+                            Text("• ${demoSummary.appointmentsCount} cita(s) / pago(s) de demostración", style = MaterialTheme.typography.bodySmall, color = OnOcupadoContainer)
+                        }
+                        if (demoSummary.timeBlocksCount > 0) {
+                            Text("• ${demoSummary.timeBlocksCount} bloqueo(s) de demostración", style = MaterialTheme.typography.bodySmall, color = OnOcupadoContainer)
+                        }
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = DisponibleContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Tus datos reales están protegidos",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = OnDisponibleContainer
+                        )
+                        Text(
+                            text = "${realSummary.clientsCount} clienta(s), ${realSummary.servicesCount} servicio(s), ${realSummary.appointmentsCount} cita(s) y tu configuración permanecerán intactos.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnDisponibleContainer
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = OcupadoContainer,
+                    contentColor = OnOcupadoContainer
+                ),
+                modifier = Modifier.testTag("confirm_delete_demo_data_button")
+            ) {
+                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.size(6.dp))
+                Text("Sí, eliminar ejemplos")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar", color = LightPrimary)
+            }
+        }
+    )
+}
+
+@Composable
 fun EmptyStateCard(
     icon: ImageVector,
     title: String,
     subtitle: String,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+    actionTestTag: String? = null,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -581,13 +757,26 @@ fun EmptyStateCard(
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
+            if (actionLabel != null && onAction != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Button(
+                    onClick = onAction,
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                    modifier = if (actionTestTag != null) Modifier.testTag(actionTestTag) else Modifier
+                ) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
     }
 }

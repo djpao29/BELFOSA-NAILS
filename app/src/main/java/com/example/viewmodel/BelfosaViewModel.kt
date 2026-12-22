@@ -17,7 +17,8 @@ import com.example.data.SalonSettingsEntity
 import com.example.data.ServiceEntity
 import com.example.data.SyncState
 import com.example.data.TimeBlockEntity
-import com.example.util.DEFAULT_SALON_DATE_ISO
+import com.example.util.currentIsoDate
+import com.example.util.currentMonthYearShortEs
 import com.example.util.formatShortDateEs
 import com.example.util.formatTime12h
 import com.example.util.isoDayOfWeek
@@ -64,10 +65,49 @@ data class SlotAvailability(
     val isAvailable: Boolean
 )
 
+enum class SlotConflictType {
+    NONE,
+    INVALID_TIME,
+    NON_WORKING_DAY,
+    FULL_DAY_BLOCK,
+    OUTSIDE_HOURS,
+    BREAK_OR_BLOCK,
+    OVERLAP_APPOINTMENT
+}
+
+data class SlotValidationResult(
+    val isValid: Boolean,
+    val conflictType: SlotConflictType = SlotConflictType.NONE,
+    val message: String? = null,
+    val requiresAdminOverride: Boolean = false
+)
+
+data class DemoDataSummary(
+    val clientsCount: Int = 0,
+    val servicesCount: Int = 0,
+    val appointmentsCount: Int = 0,
+    val timeBlocksCount: Int = 0
+) {
+    val totalCount: Int
+        get() = clientsCount + servicesCount + appointmentsCount + timeBlocksCount
+    val hasDemoData: Boolean
+        get() = totalCount > 0
+}
+
+data class RealDataSummary(
+    val clientsCount: Int = 0,
+    val servicesCount: Int = 0,
+    val appointmentsCount: Int = 0,
+    val timeBlocksCount: Int = 0
+) {
+    val totalCount: Int
+        get() = clientsCount + servicesCount + appointmentsCount + timeBlocksCount
+}
+
 data class SalonUiState(
     val isReady: Boolean = false,
     val isUnlocked: Boolean = false,
-    val selectedDateIso: String = DEFAULT_SALON_DATE_ISO,
+    val selectedDateIso: String = currentIsoDate(),
     val clients: List<ClientEntity> = emptyList(),
     val services: List<ServiceEntity> = emptyList(),
     val appointments: List<AppointmentEntity> = emptyList(),
@@ -83,6 +123,47 @@ data class SalonUiState(
 ) {
     val clientMap: Map<Long, ClientEntity> get() = clients.associateBy { it.id }
     val serviceMap: Map<Long, ServiceEntity> get() = services.associateBy { it.id }
+    val activeClients: List<ClientEntity> get() = clients.filter { !it.isArchived }
+    val archivedClients: List<ClientEntity> get() = clients.filter { it.isArchived }
+    val realClients: List<ClientEntity> get() = clients.filter { !it.isDemo }
+    val realActiveClients: List<ClientEntity> get() = clients.filter { !it.isDemo && !it.isArchived }
+    val realServices: List<ServiceEntity> get() = services.filter { !it.isDemo }
+    val realAppointments: List<AppointmentEntity> get() = appointments.filter { !it.isDemo }
+
+    val demoSummary: DemoDataSummary
+        get() = DemoDataSummary(
+            clientsCount = clients.count { it.isDemo },
+            servicesCount = services.count { it.isDemo },
+            appointmentsCount = appointments.count { it.isDemo },
+            timeBlocksCount = timeBlocks.count { it.isDemo }
+        )
+
+    val realSummary: RealDataSummary
+        get() = RealDataSummary(
+            clientsCount = clients.count { !it.isDemo },
+            servicesCount = services.count { !it.isDemo },
+            appointmentsCount = appointments.count { !it.isDemo },
+            timeBlocksCount = timeBlocks.count { !it.isDemo }
+        )
+
+    val hasDemoData: Boolean get() = demoSummary.hasDemoData
+
+    fun appointmentCountForClient(clientId: Long): Int =
+        appointments.count { it.clientId == clientId }
+
+    fun realAppointmentCountForClient(clientId: Long): Int =
+        appointments.count { it.clientId == clientId && !it.isDemo }
+
+    fun paidAppointmentCountForClient(clientId: Long): Int =
+        appointments.count {
+            it.clientId == clientId && !it.isDemo && it.paymentStatus == PaymentStatus.PAGADO.name
+        }
+
+    fun appointmentCountForService(serviceId: Long): Int =
+        appointments.count { it.serviceId == serviceId }
+
+    fun realAppointmentCountForService(serviceId: Long): Int =
+        appointments.count { it.serviceId == serviceId && !it.isDemo }
 
     fun detailedAppointments(): List<AppointmentDetailItem> =
         appointments.map { AppointmentDetailItem(it, clientMap[it.clientId], serviceMap[it.serviceId]) }
@@ -93,28 +174,36 @@ data class SalonUiState(
             .sortedWith(compareBy({ it.startHour }, { it.startMinute }))
             .map { AppointmentDetailItem(it, clientMap[it.clientId], serviceMap[it.serviceId]) }
 
-    fun clientsWithStats(): List<ClientWithStats> {
+    fun realAppointmentsForDate(dateIso: String): List<AppointmentDetailItem> =
+        appointmentsForDate(dateIso).filter { !it.appointment.isDemo }
+
+    fun clientsWithStats(includeArchived: Boolean = true): List<ClientWithStats> {
         val grouped = appointments.groupBy { it.clientId }
-        return clients.map { c ->
-            val appts = grouped[c.id].orEmpty()
+        val source = if (includeArchived) clients else activeClients
+        return source.map { c ->
+            val rawAppts = grouped[c.id].orEmpty()
                 .sortedWith(compareByDescending<AppointmentEntity> { it.dateIso }.thenByDescending { it.startHour })
-                .map { AppointmentDetailItem(it, c, serviceMap[it.serviceId]) }
-            val completedAppts = appts.filter {
-                it.appointment.status == AppointmentStatus.COMPLETADA.name ||
-                    it.appointment.paymentStatus == PaymentStatus.PAGADO.name
+            val appts = rawAppts.map { AppointmentDetailItem(it, c, serviceMap[it.serviceId]) }
+            // Commercial metrics strictly exclude demo appointments
+            val realAppts = rawAppts.filter { !it.isDemo }
+            val completedRealAppts = realAppts.filter {
+                it.status == AppointmentStatus.COMPLETADA.name ||
+                    it.paymentStatus == PaymentStatus.PAGADO.name
             }
-            val totalVisits = c.baseVisitsCount + appts.count { it.appointment.status == AppointmentStatus.COMPLETADA.name }
-            val totalSpent = c.baseTotalSpent + completedAppts.sumOf { it.appointment.price }
-            val lastDateIso = appts
-                .filter { it.appointment.status != AppointmentStatus.CANCELADA.name }
-                .maxByOrNull { it.appointment.dateIso }
-                ?.appointment?.dateIso
+            val totalVisits = if (c.isDemo) 0 else c.baseVisitsCount + realAppts.count { it.status == AppointmentStatus.COMPLETADA.name }
+            val totalSpent = if (c.isDemo) 0 else c.baseTotalSpent + completedRealAppts.sumOf { it.price }
+            val lastDateIso = realAppts
+                .filter { it.status != AppointmentStatus.CANCELADA.name }
+                .maxByOrNull { it.dateIso }
+                ?.dateIso
             val lastLabel = if (lastDateIso != null) {
                 formatShortDateEs(lastDateIso).substringAfter(" ").substringBeforeLast(" ")
+            } else if (c.isDemo) {
+                "Ejemplo"
             } else {
                 "Sin visitas"
             }
-            val freqServices = appts
+            val freqServices = (if (c.isDemo) appts else appts.filter { !it.appointment.isDemo })
                 .mapNotNull { it.service?.name }
                 .groupingBy { it }
                 .eachCount()
@@ -211,52 +300,161 @@ data class SalonUiState(
     fun availableSlotsCount(dateIso: String): Int =
         timelineForDate(dateIso).count { it is TimelineSlot.Available }
 
-    fun bookingSlotsForDate(dateIso: String, serviceDurationMinutes: Int, excludeAppointmentId: Long? = null): List<SlotAvailability> {
-        val candidateStarts = listOf(
-            9 to 0, 10 to 0, 11 to 30, 14 to 0, 15 to 0, 16 to 30, 17 to 30, 18 to 30
-        )
-        val openMin = settings.openHour * 60 + settings.openMinute
-        val closeMin = settings.closeHour * 60 + settings.closeMinute
-        val fullBlock = isFullDayBlocked(dateIso) != null
-        val isWork = isWorkingDay(dateIso)
-
-        val dayAppts = appointments.filter {
-            it.dateIso == dateIso &&
-                it.status != AppointmentStatus.CANCELADA.name &&
-                it.id != excludeAppointmentId
+    fun validateSlotForDate(
+        dateIso: String,
+        hour: Int,
+        minute: Int,
+        serviceDurationMinutes: Int,
+        excludeAppointmentId: Long? = null,
+        allowOutsideHoursOverride: Boolean = false
+    ): SlotValidationResult {
+        if (hour !in 0..23 || minute !in 0..59 || serviceDurationMinutes <= 0) {
+            return SlotValidationResult(
+                isValid = false,
+                conflictType = SlotConflictType.INVALID_TIME,
+                message = "Introduce una hora válida en formato de 12 horas (AM/PM)."
+            )
         }
-        val dayBlocks = timeBlocks.filter { it.dateIso == dateIso && !it.isFullDay }
+        val s = hour * 60 + minute
+        val e = s + serviceDurationMinutes
+        if (e > 24 * 60) {
+            return SlotValidationResult(
+                isValid = false,
+                conflictType = SlotConflictType.INVALID_TIME,
+                message = "La duración del servicio ($serviceDurationMinutes min) excede el final del día."
+            )
+        }
 
-        return candidateStarts.map { (h, m) ->
-            val s = h * 60 + m
-            val e = s + serviceDurationMinutes
-            val overlapsAppt = dayAppts.any { a ->
+        // 1. Overlapping REAL appointment check (demo appointments never block real bookings; overlap is NEVER overridable)
+        val overlappingAppt = appointments.firstOrNull { a ->
+            if (a.isDemo || a.dateIso != dateIso || a.status == AppointmentStatus.CANCELADA.name || a.id == excludeAppointmentId) {
+                false
+            } else {
                 val aS = a.startHour * 60 + a.startMinute
                 val aE = aS + a.durationMinutes
                 s < aE && e > aS
             }
-            val overlapsBlock = dayBlocks.any { b ->
+        }
+        if (overlappingAppt != null) {
+            val clientName = clientMap[overlappingAppt.clientId]?.name ?: "otra clienta"
+            val range = "${formatTime12h(overlappingAppt.startHour, overlappingAppt.startMinute)} – " +
+                formatTime12h(
+                    (overlappingAppt.startHour * 60 + overlappingAppt.startMinute + overlappingAppt.durationMinutes) / 60,
+                    (overlappingAppt.startHour * 60 + overlappingAppt.startMinute + overlappingAppt.durationMinutes) % 60
+                )
+            return SlotValidationResult(
+                isValid = false,
+                conflictType = SlotConflictType.OVERLAP_APPOINTMENT,
+                message = "Este horario no está disponible: se superpone con la cita de $clientName ($range).",
+                requiresAdminOverride = false
+            )
+        }
+
+        // 2. Break or partial-day time block check (demo blocks never block real bookings; real blocks are NOT overridable)
+        val overlappingBlock = timeBlocks.firstOrNull { b ->
+            if (b.isDemo || b.dateIso != dateIso || b.isFullDay) {
+                false
+            } else {
                 val bS = b.startHour * 60 + b.startMinute
                 val bE = b.endHour * 60 + b.endMinute
                 s < bE && e > bS
             }
-            val inHours = s >= openMin && s < closeMin
+        }
+        if (overlappingBlock != null) {
+            val range = "${formatTime12h(overlappingBlock.startHour, overlappingBlock.startMinute)} – " +
+                formatTime12h(overlappingBlock.endHour, overlappingBlock.endMinute)
+            return SlotValidationResult(
+                isValid = false,
+                conflictType = SlotConflictType.BREAK_OR_BLOCK,
+                message = "Este horario coincide con un descanso o bloqueo: ${overlappingBlock.reason} ($range).",
+                requiresAdminOverride = false
+            )
+        }
+
+        // 3. Full-day block check (requires admin override)
+        val fullBlock = isFullDayBlocked(dateIso)
+        if (fullBlock != null) {
+            return SlotValidationResult(
+                isValid = allowOutsideHoursOverride,
+                conflictType = SlotConflictType.FULL_DAY_BLOCK,
+                message = if (allowOutsideHoursOverride) {
+                    "Autorización activa: esta fecha tiene un bloqueo (${fullBlock.reason})."
+                } else {
+                    "Este horario no está disponible: día bloqueado (${fullBlock.reason})."
+                },
+                requiresAdminOverride = true
+            )
+        }
+
+        // 4. Working day check (requires admin override)
+        if (!isWorkingDay(dateIso)) {
+            return SlotValidationResult(
+                isValid = allowOutsideHoursOverride,
+                conflictType = SlotConflictType.NON_WORKING_DAY,
+                message = if (allowOutsideHoursOverride) {
+                    "Autorización activa: se registrará en un día no laboral."
+                } else {
+                    "Este horario no está disponible: la fecha seleccionada es un día no laboral."
+                },
+                requiresAdminOverride = true
+            )
+        }
+
+        // 5. Working hours check covering full service duration (requires admin override)
+        val openMin = settings.openHour * 60 + settings.openMinute
+        val closeMin = settings.closeHour * 60 + settings.closeMinute
+        if (s < openMin || e > closeMin) {
+            val hoursLabel = "${formatTime12h(settings.openHour, settings.openMinute)} – ${formatTime12h(settings.closeHour, settings.closeMinute)}"
+            val detail = if (s < openMin) {
+                "La hora de inicio está antes de la apertura ($hoursLabel)."
+            } else {
+                "El servicio ($serviceDurationMinutes min) finaliza después del cierre ($hoursLabel)."
+            }
+            return SlotValidationResult(
+                isValid = allowOutsideHoursOverride,
+                conflictType = SlotConflictType.OUTSIDE_HOURS,
+                message = if (allowOutsideHoursOverride) {
+                    "Autorización activa: fuera del horario habitual ($hoursLabel)."
+                } else {
+                    "Fuera del horario laboral. $detail"
+                },
+                requiresAdminOverride = true
+            )
+        }
+
+        return SlotValidationResult(isValid = true, conflictType = SlotConflictType.NONE)
+    }
+
+    fun bookingSlotsForDate(dateIso: String, serviceDurationMinutes: Int, excludeAppointmentId: Long? = null): List<SlotAvailability> {
+        val candidateStarts = listOf(
+            9 to 0, 10 to 0, 11 to 30, 14 to 0, 15 to 0, 16 to 30, 17 to 30, 18 to 30
+        )
+        return candidateStarts.map { (h, m) ->
+            val validation = validateSlotForDate(
+                dateIso = dateIso,
+                hour = h,
+                minute = m,
+                serviceDurationMinutes = serviceDurationMinutes,
+                excludeAppointmentId = excludeAppointmentId,
+                allowOutsideHoursOverride = false
+            )
             SlotAvailability(
                 hour = h,
                 minute = m,
                 label = formatTime12h(h, m),
-                isAvailable = isWork && !fullBlock && inHours && !overlapsAppt && !overlapsBlock
+                isAvailable = validation.isValid
             )
         }
     }
 
     fun todayIncome(dateIso: String): Int =
-        appointmentsForDate(dateIso).sumOf { it.appointment.price }
+        realAppointmentsForDate(dateIso).sumOf { it.appointment.price }
 
     fun collectedIncomeForDate(dateIso: String): Int =
         appointments
             .filter {
-                it.dateIso == dateIso &&
+                !it.isDemo &&
+                    it.dateIso == dateIso &&
                     it.status != AppointmentStatus.CANCELADA.name &&
                     it.paymentStatus == PaymentStatus.PAGADO.name
             }
@@ -287,7 +485,7 @@ class BelfosaViewModel(
 ) : ViewModel() {
 
     private val isUnlockedFlow = MutableStateFlow(false)
-    private val selectedDateFlow = MutableStateFlow(DEFAULT_SALON_DATE_ISO)
+    private val selectedDateFlow = MutableStateFlow(currentIsoDate())
     private val lastConfirmedFlow = MutableStateFlow<Long?>(null)
     private val snackbarFlow = MutableStateFlow<String?>(null)
     private val isReadyFlow = MutableStateFlow(false)
@@ -557,7 +755,8 @@ class BelfosaViewModel(
                 }
                 snackbarFlow.value = "Copia restaurada (${payload.totalRecords} registros)"
             }.onFailure {
-                snackbarFlow.value = "El archivo seleccionado no es un respaldo válido de BELFOSA NAILS."
+                val brand = uiState.value.settings.businessName.ifBlank { "este estudio" }
+                snackbarFlow.value = "El archivo seleccionado no es un respaldo válido de $brand."
             }
         }
     }
@@ -612,8 +811,25 @@ class BelfosaViewModel(
         durationMinutes: Int,
         price: Int,
         notes: String,
+        allowOutsideHoursOverride: Boolean = false,
+        onError: ((String) -> Unit)? = null,
         onSaved: (Long) -> Unit
     ) {
+        val validation = uiState.value.validateSlotForDate(
+            dateIso = dateIso,
+            hour = hour,
+            minute = minute,
+            serviceDurationMinutes = durationMinutes,
+            excludeAppointmentId = existingId?.takeIf { it > 0L },
+            allowOutsideHoursOverride = allowOutsideHoursOverride
+        )
+        if (!validation.isValid) {
+            val msg = validation.message ?: "El horario seleccionado no está disponible."
+            snackbarFlow.value = msg
+            onError?.invoke(msg)
+            return
+        }
+
         viewModelScope.launch {
             val savedEntity: AppointmentEntity
             val id = if (existingId != null && existingId > 0L) {
@@ -682,41 +898,213 @@ class BelfosaViewModel(
         }
     }
 
-    fun addClient(name: String, phone: String, notes: String, onCreated: ((Long) -> Unit)? = null) {
+    fun addClient(
+        name: String,
+        phone: String,
+        notes: String,
+        onCreated: ((Long) -> Unit)? = null,
+        onError: ((String) -> Unit)? = null
+    ) {
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) {
+            val msg = "El nombre completo de la clienta es obligatorio"
+            snackbarFlow.value = msg
+            onError?.invoke(msg)
+            return
+        }
         viewModelScope.launch {
-            val entity = ClientEntity(
-                name = name.trim(),
-                phone = phone.trim(),
-                notes = notes.trim(),
-                memberSince = "dic 2026"
-            )
-            val id = repository.addClient(entity)
-            syncEntityAsync { it.upsertClient(entity.copy(id = id)) }
-            snackbarFlow.value = "Clienta agregada correctamente"
-            onCreated?.invoke(id)
+            runCatching {
+                val entity = ClientEntity(
+                    name = cleanName,
+                    phone = phone.trim(),
+                    notes = notes.trim(),
+                    memberSince = currentMonthYearShortEs(),
+                    isArchived = false,
+                    isDemo = false
+                )
+                val id = repository.addClient(entity)
+                syncEntityAsync { it.upsertClient(entity.copy(id = id)) }
+                snackbarFlow.value = "Clienta agregada correctamente"
+                onCreated?.invoke(id)
+            }.onFailure { err ->
+                val msg = err.message ?: "No se pudo guardar la clienta"
+                snackbarFlow.value = msg
+                onError?.invoke(msg)
+            }
         }
     }
 
-    fun updateClient(client: ClientEntity) {
+    fun updateClient(
+        client: ClientEntity,
+        onError: ((String) -> Unit)? = null,
+        onUpdated: (() -> Unit)? = null
+    ) {
+        val cleanName = client.name.trim()
+        if (cleanName.isEmpty()) {
+            val msg = "El nombre completo de la clienta no puede estar vacío"
+            snackbarFlow.value = msg
+            onError?.invoke(msg)
+            return
+        }
+        val cleaned = client.copy(
+            name = cleanName,
+            phone = client.phone.trim(),
+            notes = client.notes.trim()
+        )
         viewModelScope.launch {
-            repository.updateClient(client)
-            syncEntityAsync { it.upsertClient(client) }
-            snackbarFlow.value = "Perfil actualizado"
+            runCatching {
+                repository.updateClient(cleaned)
+                syncEntityAsync { it.upsertClient(cleaned) }
+                snackbarFlow.value = "Clienta actualizada correctamente"
+                onUpdated?.invoke()
+            }.onFailure { err ->
+                val msg = err.message ?: "No se pudieron guardar los cambios de la clienta"
+                snackbarFlow.value = msg
+                onError?.invoke(msg)
+            }
+        }
+    }
+
+    fun deleteOrArchiveClient(
+        client: ClientEntity,
+        onCompleted: ((archived: Boolean) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                val realCount = repository.countRealAppointmentsForClient(client.id)
+                if (client.isDemo && realCount == 0) {
+                    val linkedDemoApptIds = repository.getAllAppointments()
+                        .filter { it.clientId == client.id && it.isDemo }
+                        .map { it.id }
+                    repository.deleteDemoAppointmentsForClient(client.id)
+                    repository.deleteClient(client)
+                    linkedDemoApptIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
+                    syncEntityAsync { it.deleteClient(client.id) }
+                    snackbarFlow.value = "Clienta de demostración eliminada sin afectar datos reales."
+                    onCompleted?.invoke(false)
+                } else if (realCount > 0) {
+                    val archived = client.copy(isArchived = true)
+                    repository.updateClient(archived)
+                    syncEntityAsync { it.upsertClient(archived) }
+                    snackbarFlow.value = "Clienta archivada. Se conservaron $realCount cita(s) e historial de pagos."
+                    onCompleted?.invoke(true)
+                } else {
+                    repository.deleteClient(client)
+                    syncEntityAsync { it.deleteClient(client.id) }
+                    snackbarFlow.value = "Clienta eliminada permanentemente"
+                    onCompleted?.invoke(false)
+                }
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo completar la acción sobre la clienta"
+            }
+        }
+    }
+
+    fun restoreClient(client: ClientEntity, onRestored: (() -> Unit)? = null) {
+        viewModelScope.launch {
+            runCatching {
+                val restored = client.copy(isArchived = false)
+                repository.updateClient(restored)
+                syncEntityAsync { it.upsertClient(restored) }
+                snackbarFlow.value = "Clienta reactivada correctamente"
+                onRestored?.invoke()
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo reactivar la clienta"
+            }
         }
     }
 
     fun saveService(service: ServiceEntity) {
         viewModelScope.launch {
             val synced = if (service.id == 0L) {
-                val newId = repository.addService(service)
+                val toInsert = service.copy(isDemo = false)
+                val newId = repository.addService(toInsert)
                 snackbarFlow.value = "Servicio agregado"
-                service.copy(id = newId)
+                toInsert.copy(id = newId)
             } else {
                 repository.updateService(service)
                 snackbarFlow.value = "Servicio actualizado"
                 service
             }
             syncEntityAsync { it.upsertService(synced) }
+        }
+    }
+
+    fun deleteOrDeactivateService(service: ServiceEntity) {
+        viewModelScope.launch {
+            runCatching {
+                val realCount = repository.countRealAppointmentsForService(service.id)
+                if (service.isDemo && realCount == 0) {
+                    val linkedDemoApptIds = repository.getAllAppointments()
+                        .filter { it.serviceId == service.id && it.isDemo }
+                        .map { it.id }
+                    repository.deleteDemoAppointmentsForService(service.id)
+                    repository.deleteService(service)
+                    linkedDemoApptIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
+                    syncEntityAsync { it.deleteService(service.id) }
+                    snackbarFlow.value = "Servicio de demostración eliminado sin afectar datos reales."
+                } else if (realCount > 0) {
+                    val deactivated = service.copy(isActive = false)
+                    repository.updateService(deactivated)
+                    syncEntityAsync { it.upsertService(deactivated) }
+                    snackbarFlow.value = "Servicio desactivado para proteger $realCount cita(s) reales."
+                } else {
+                    repository.deleteService(service)
+                    syncEntityAsync { it.deleteService(service.id) }
+                    snackbarFlow.value = "Servicio eliminado"
+                }
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo eliminar el servicio"
+            }
+        }
+    }
+
+    fun deleteDemoAppointment(appointment: AppointmentEntity, onDeleted: (() -> Unit)? = null) {
+        if (!appointment.isDemo) {
+            snackbarFlow.value = "Solo los registros de demostración pueden eliminarse con esta acción."
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                repository.deleteAppointment(appointment)
+                syncEntityAsync { it.deleteAppointment(appointment.id) }
+                snackbarFlow.value = "Cita de demostración eliminada."
+                onDeleted?.invoke()
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo eliminar el ejemplo"
+            }
+        }
+    }
+
+    fun clearAllDemoData(
+        onBackupJson: ((String) -> String?)? = null,
+        onCompleted: ((totalDeleted: Int, backupLocation: String?) -> Unit)? = null
+    ) {
+        viewModelScope.launch {
+            runCatching {
+                // 1. Always create a backup snapshot before mass cleanup
+                val backupJson = exportBackupJson()
+                val backupLocation = onBackupJson?.invoke(backupJson)
+
+                // 2. Delete ONLY isDemo = true records in dependency-safe order
+                val result = repository.deleteAllDemoRecords()
+
+                // 3. Mirror deletions to Firestore if connected
+                result.deletedAppointmentIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
+                result.deletedTimeBlockIds.forEach { id -> syncEntityAsync { it.deleteTimeBlock(id) } }
+                result.deletedClientIds.forEach { id -> syncEntityAsync { it.deleteClient(id) } }
+                result.deletedServiceIds.forEach { id -> syncEntityAsync { it.deleteService(id) } }
+
+                snackbarFlow.value = if (result.totalDeleted > 0) {
+                    val backupNote = if (!backupLocation.isNullOrBlank()) " (respaldo guardado)" else ""
+                    "Se eliminaron ${result.totalDeleted} registro(s) de demostración$backupNote. Tus datos reales están intactos."
+                } else {
+                    "No hay registros de demostración para eliminar."
+                }
+                onCompleted?.invoke(result.totalDeleted, backupLocation)
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudieron eliminar los datos de demostración"
+            }
         }
     }
 
@@ -729,7 +1117,8 @@ class BelfosaViewModel(
                 endHour = if (isFullDay) 23 else endHour,
                 endMinute = if (isFullDay) 59 else endMinute,
                 reason = reason.trim().ifEmpty { "Horario bloqueado" },
-                isFullDay = isFullDay
+                isFullDay = isFullDay,
+                isDemo = false
             )
             val id = repository.addTimeBlock(entity)
             syncEntityAsync { it.upsertTimeBlock(entity.copy(id = id)) }
@@ -745,11 +1134,49 @@ class BelfosaViewModel(
         }
     }
 
-    fun saveSettings(settings: SalonSettingsEntity, message: String = "Configuración guardada") {
+    fun updateBusinessName(
+        newName: String,
+        onResult: ((Boolean, String) -> Unit)? = null
+    ) {
+        val cleanName = newName.trim().take(100)
+        if (cleanName.isEmpty()) {
+            val msg = "El nombre del negocio no puede estar vacío"
+            snackbarFlow.value = msg
+            onResult?.invoke(false, msg)
+            return
+        }
         viewModelScope.launch {
-            repository.saveSettings(settings)
-            syncEntityAsync { it.upsertSettings(settings) }
-            snackbarFlow.value = message
+            runCatching {
+                val current = repository.getSettings() ?: uiState.value.settings
+                val updated = current.copy(businessName = cleanName)
+                repository.saveSettings(updated)
+                syncEntityAsync { it.upsertSettings(updated) }
+                val msg = "Nombre del negocio actualizado a \"$cleanName\""
+                snackbarFlow.value = msg
+                onResult?.invoke(true, msg)
+            }.onFailure { err ->
+                val msg = err.message ?: "No se pudo actualizar el nombre del negocio"
+                snackbarFlow.value = msg
+                onResult?.invoke(false, msg)
+            }
+        }
+    }
+
+    fun saveSettings(settings: SalonSettingsEntity, message: String = "Configuración guardada") {
+        val cleanName = settings.businessName.trim().take(100)
+        if (cleanName.isEmpty()) {
+            snackbarFlow.value = "El nombre del negocio no puede estar vacío"
+            return
+        }
+        val cleaned = settings.copy(businessName = cleanName)
+        viewModelScope.launch {
+            runCatching {
+                repository.saveSettings(cleaned)
+                syncEntityAsync { it.upsertSettings(cleaned) }
+                snackbarFlow.value = message
+            }.onFailure { err ->
+                snackbarFlow.value = err.message ?: "No se pudo guardar la configuración"
+            }
         }
     }
 }

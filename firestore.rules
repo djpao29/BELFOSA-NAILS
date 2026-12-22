@@ -48,6 +48,8 @@ service cloud.firestore {
         data.avatarUrl is string && data.avatarUrl.size() <= 1024 &&
         data.baseVisitsCount is int && data.baseVisitsCount >= 0 && data.baseVisitsCount <= 100000 &&
         data.baseTotalSpent is int && data.baseTotalSpent >= 0 && data.baseTotalSpent <= 100000000 &&
+        (!('archived' in data) || data.archived is bool) &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -60,6 +62,7 @@ service cloud.firestore {
         data.price is int && data.price >= 0 && data.price <= 10000000 &&
         data.active is bool &&
         data.imageKey is string && data.imageKey.size() <= 60 &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -78,6 +81,7 @@ service cloud.firestore {
         data.paymentStatus in ['PENDIENTE', 'PAGADO'] &&
         data.paymentMethod in ['EFECTIVO', 'TRANSFERENCIA', 'TARJETA'] &&
         data.notes is string && data.notes.size() <= 1000 &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -92,6 +96,7 @@ service cloud.firestore {
         data.endMinute is int && data.endMinute >= 0 && data.endMinute <= 59 &&
         data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 200 &&
         data.fullDay is bool &&
+        (!('isDemo' in data) || data.isDemo is bool) &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
     }
@@ -125,14 +130,14 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(clientId) &&
           incoming().keys().hasAll(['userId', 'localId', 'name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'localId', 'name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'archived', 'isDemo', 'createdAt', 'updatedAt']) &&
           isValidClient(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(clientId) &&
           isValidClient(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().localId == existing().localId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'notes', 'memberSince', 'avatarUrl', 'baseVisitsCount', 'baseTotalSpent', 'archived', 'isDemo', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(clientId);
       }
 
@@ -141,14 +146,14 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(serviceId) &&
           incoming().keys().hasAll(['userId', 'localId', 'name', 'durationMinutes', 'price', 'active', 'imageKey', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'localId', 'name', 'durationMinutes', 'price', 'active', 'imageKey', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'name', 'durationMinutes', 'price', 'active', 'imageKey', 'isDemo', 'createdAt', 'updatedAt']) &&
           isValidService(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(serviceId) &&
           isValidService(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().localId == existing().localId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'durationMinutes', 'price', 'active', 'imageKey', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'durationMinutes', 'price', 'active', 'imageKey', 'isDemo', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(serviceId);
       }
 
@@ -157,14 +162,14 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(appointmentId) &&
           incoming().keys().hasAll(['userId', 'localId', 'clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'localId', 'clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'isDemo', 'createdAt', 'updatedAt']) &&
           isValidAppointment(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(appointmentId) &&
           isValidAppointment(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().localId == existing().localId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['clientId', 'serviceId', 'dateIso', 'startHour', 'startMinute', 'durationMinutes', 'price', 'status', 'paymentStatus', 'paymentMethod', 'notes', 'isDemo', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(appointmentId);
       }
 
@@ -173,14 +178,14 @@ service cloud.firestore {
         allow list: if isOwner(userId);
         allow create: if isOwner(userId) && isValidId(blockId) &&
           incoming().keys().hasAll(['userId', 'localId', 'dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'createdAt', 'updatedAt']) &&
-          incoming().keys().hasOnly(['userId', 'localId', 'dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['userId', 'localId', 'dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'isDemo', 'createdAt', 'updatedAt']) &&
           isValidTimeBlock(incoming(), userId);
         allow update: if isOwner(userId) && isValidId(blockId) &&
           isValidTimeBlock(incoming(), userId) &&
           incoming().userId == existing().userId &&
           incoming().localId == existing().localId &&
           incoming().createdAt == existing().createdAt &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'updatedAt']);
+          incoming().diff(existing()).affectedKeys().hasOnly(['dateIso', 'startHour', 'startMinute', 'endHour', 'endMinute', 'reason', 'fullDay', 'isDemo', 'updatedAt']);
         allow delete: if isOwner(userId) && isValidId(blockId);
       }
 

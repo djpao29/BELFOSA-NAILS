@@ -47,6 +47,8 @@ import com.example.data.AppointmentStatus
 import com.example.data.PaymentMethod
 import com.example.data.PaymentStatus
 import com.example.data.SyncState
+import com.example.ui.components.DemoDataBanner
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
@@ -71,10 +73,13 @@ fun MasIngresosScreen(
     onOpenAppointment: (Long) -> Unit,
     onLockApp: () -> Unit,
     onSyncNow: () -> Unit = {},
+    onCleanupDemoClick: () -> Unit = {},
+    onOpenAgenda: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // Strictly exclude demo appointments from all financial stats and reports
     val activeAppointments = remember(uiState.appointments) {
-        uiState.appointments.filter { it.status != AppointmentStatus.CANCELADA.name }
+        uiState.appointments.filter { !it.isDemo && it.status != AppointmentStatus.CANCELADA.name }
     }
     val completedCount = remember(activeAppointments) {
         activeAppointments.count { it.status == AppointmentStatus.COMPLETADA.name }
@@ -97,7 +102,7 @@ fun MasIngresosScreen(
             .eachCount()
             .maxByOrNull { it.value }
             ?.key
-        uiState.serviceMap[topId]?.name ?: "Manicura"
+        uiState.serviceMap[topId]?.name ?: "Sin datos"
     }
 
     val byMethod = remember(activeAppointments) {
@@ -111,7 +116,7 @@ fun MasIngresosScreen(
 
     val recentPaid = remember(uiState.appointments, uiState.clients, uiState.services) {
         uiState.detailedAppointments()
-            .filter { it.appointment.paymentStatus == PaymentStatus.PAGADO.name }
+            .filter { !it.appointment.isDemo && it.appointment.paymentStatus == PaymentStatus.PAGADO.name }
             .sortedByDescending { it.appointment.dateIso }
             .take(5)
     }
@@ -126,8 +131,23 @@ fun MasIngresosScreen(
     ) {
         item {
             Column(modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()) {
+                Text(
+                    text = uiState.settings.businessName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OnPendienteContainer
+                )
                 Text("Ingresos y más", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
                 Text("Resumen financiero y gestión del estudio", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
+        if (uiState.hasDemoData) {
+            item {
+                DemoDataBanner(
+                    demoSummary = uiState.demoSummary,
+                    onCleanupClick = onCleanupDemoClick,
+                    modifier = Modifier.widthIn(max = 760.dp)
+                )
             }
         }
 
@@ -321,15 +341,27 @@ fun MasIngresosScreen(
         }
 
         // Recent paid transactions
-        if (recentPaid.isNotEmpty()) {
+        item {
+            Text(
+                text = "Cobros recientes",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+            )
+        }
+        if (recentPaid.isEmpty()) {
             item {
-                Text(
-                    text = "Cobros recientes",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                EmptyStateCard(
+                    icon = Icons.Outlined.Payments,
+                    title = "No hay pagos registrados",
+                    subtitle = "Cuando registres el cobro de una cita real aparecerá aquí y se reflejará en tus estadísticas.",
+                    actionLabel = "Ir a la agenda",
+                    onAction = onOpenAgenda,
+                    actionTestTag = "more_empty_payments_cta",
+                    modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
+        } else {
             items(recentPaid, key = { it.appointment.id }) { item ->
                 val methodLabel = runCatching { PaymentMethod.valueOf(item.appointment.paymentMethod).label }.getOrDefault("Efectivo")
                 Surface(

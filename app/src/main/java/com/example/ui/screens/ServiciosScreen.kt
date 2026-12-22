@@ -20,11 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,11 +50,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ServiceEntity
 import com.example.ui.components.ActiveBadge
+import com.example.ui.components.DemoBadge
+import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ServiceThumbnail
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.Ocupado
+import com.example.ui.theme.OcupadoContainer
+import com.example.ui.theme.OnOcupadoContainer
+import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatRD
 import com.example.viewmodel.SalonUiState
 
@@ -59,11 +68,14 @@ import com.example.viewmodel.SalonUiState
 fun ServiciosScreen(
     uiState: SalonUiState,
     onSaveService: (ServiceEntity) -> Unit,
+    onDeleteService: (ServiceEntity) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var editingService by remember { mutableStateOf<ServiceEntity?>(null) }
+    var pendingDeleteService by remember { mutableStateOf<ServiceEntity?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
 
+    val realCount = remember(uiState.services) { uiState.services.count { !it.isDemo } }
     val featured = remember(uiState.services) { uiState.services.filter { it.imageKey.isNotBlank() } }
     val compact = remember(uiState.services) { uiState.services.filter { it.imageKey.isBlank() } }
 
@@ -82,6 +94,11 @@ fun ServiciosScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = uiState.settings.businessName.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnPendienteContainer
+                    )
                     Text("Servicios", style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.onSurface)
                     Text("Catálogo y tarifas del salón", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -96,6 +113,24 @@ fun ServiciosScreen(
                     Spacer(modifier = Modifier.size(6.dp))
                     Text("Agregar", style = MaterialTheme.typography.labelMedium)
                 }
+            }
+        }
+
+        if (realCount == 0) {
+            item {
+                EmptyStateCard(
+                    icon = Icons.Outlined.Spa,
+                    title = "Todavía no has registrado servicios",
+                    subtitle = if (uiState.services.any { it.isDemo }) {
+                        "Agrega tus servicios y tarifas reales. El elemento de ejemplo es solo de demostración."
+                    } else {
+                        "Crea tu catálogo de servicios para empezar a agendar citas reales."
+                    },
+                    actionLabel = "Agregar primer servicio",
+                    onAction = { showAddDialog = true },
+                    actionTestTag = "services_empty_add_button",
+                    modifier = Modifier.widthIn(max = 600.dp)
+                )
             }
         }
 
@@ -131,14 +166,21 @@ fun ServiciosScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = service.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
-                            )
+                            ) {
+                                Text(
+                                    text = service.name,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (service.isDemo) DemoBadge(label = "DEMO")
+                            }
                             ActiveBadge(isActive = service.isActive)
                         }
                         Text(
@@ -147,15 +189,32 @@ fun ServiciosScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable { editingService = service }
-                                .padding(top = 2.dp, end = 8.dp, bottom = 2.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(15.dp))
-                            Text("Editar", style = MaterialTheme.typography.labelSmall, color = LightPrimary)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { editingService = service }
+                                    .padding(top = 2.dp, end = 8.dp, bottom = 2.dp)
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(15.dp))
+                                Text("Editar", style = MaterialTheme.typography.labelSmall, color = LightPrimary)
+                            }
+                            IconButton(
+                                onClick = { pendingDeleteService = service },
+                                modifier = Modifier.testTag("service_delete_button_${service.id}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = "Eliminar ${service.name}",
+                                    tint = Ocupado,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -175,19 +234,38 @@ fun ServiciosScreen(
                     .testTag("service_compact_${service.id}")
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(start = 14.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                        Text(service.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(service.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            if (service.isDemo) DemoBadge(label = "DEMO")
+                        }
                         Text(
                             text = "${service.durationMinutes} min · ${formatRD(service.price)}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    ActiveBadge(isActive = service.isActive)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ActiveBadge(isActive = service.isActive)
+                        IconButton(
+                            onClick = { pendingDeleteService = service },
+                            modifier = Modifier.testTag("service_delete_button_${service.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.DeleteOutline,
+                                contentDescription = "Eliminar ${service.name}",
+                                tint = Ocupado,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -213,6 +291,53 @@ fun ServiciosScreen(
             onSave = {
                 editingService = null
                 onSaveService(it)
+            }
+        )
+    }
+
+    pendingDeleteService?.let { target ->
+        val realRefCount = uiState.realAppointmentCountForService(target.id)
+        AlertDialog(
+            onDismissRequest = { pendingDeleteService = null },
+            containerColor = LightSurface,
+            title = {
+                Text(
+                    text = when {
+                        target.isDemo && realRefCount == 0 -> "Eliminar servicio de ejemplo"
+                        realRefCount > 0 -> "Desactivar servicio"
+                        else -> "Eliminar servicio"
+                    },
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            },
+            text = {
+                val msg = when {
+                    target.isDemo && realRefCount == 0 ->
+                        "¿Deseas eliminar \"${target.name}\" (registro de DEMOSTRACIÓN) y cualquier cita de ejemplo asociada?\n\nTus datos reales no se verán afectados."
+                    realRefCount > 0 ->
+                        "Este servicio está vinculado a $realRefCount cita(s) real(es). Para proteger tu historial, se marcará como Inactivo en lugar de eliminarse."
+                    else ->
+                        "¿Segura que deseas eliminar permanentemente \"${target.name}\"? Esta acción no se puede deshacer."
+                }
+                Text(msg, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        pendingDeleteService = null
+                        onDeleteService(target)
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = OcupadoContainer, contentColor = OnOcupadoContainer),
+                    modifier = Modifier.testTag("service_confirm_delete_button")
+                ) {
+                    Text(if (realRefCount > 0) "Desactivar" else "Eliminar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteService = null }) {
+                    Text("Cancelar", color = LightPrimary)
+                }
             }
         )
     }

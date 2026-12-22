@@ -167,16 +167,58 @@ class FirestoreSyncRepository(
         return upsertDoc(ref, client.toFirestoreCreateMap(uid), client.toFirestoreUpdateMap())
     }
 
+    suspend fun deleteClient(clientId: Long): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val ref = userRoot(uid).collection("clients").document(clientId.toString())
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertService(service: ServiceEntity): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val ref = userRoot(uid).collection("services").document(service.id.toString())
         return upsertDoc(ref, service.toFirestoreCreateMap(uid), service.toFirestoreUpdateMap())
     }
 
+    suspend fun deleteService(serviceId: Long): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val ref = userRoot(uid).collection("services").document(serviceId.toString())
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun upsertAppointment(appointment: AppointmentEntity): Result<Unit> {
         val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
         val ref = userRoot(uid).collection("appointments").document(appointment.id.toString())
         return upsertDoc(ref, appointment.toFirestoreCreateMap(uid), appointment.toFirestoreUpdateMap())
+    }
+
+    suspend fun deleteAppointment(appointmentId: Long): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val ref = userRoot(uid).collection("appointments").document(appointmentId.toString())
+        return try {
+            ref.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, ref.path)
+            Result.failure(e)
+        }
     }
 
     suspend fun upsertTimeBlock(block: TimeBlockEntity): Result<Unit> {

@@ -29,6 +29,7 @@ function validClient(userId, localId = 1, ts = pastDate()) {
     avatarUrl: "",
     baseVisitsCount: 8,
     baseTotalSpent: 13500,
+    archived: false,
     createdAt: ts,
     updatedAt: ts,
   };
@@ -146,6 +147,7 @@ test("Owner can create, list, partially update, and delete all BELFOSA entities"
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/clients`).get());
   await assertSucceeds(alice.doc(`users/${ALICE_UID}/clients/1`).update({
     phone: "809-555-9999",
+    archived: true,
     updatedAt: pastDate(1000),
   }));
 
@@ -169,6 +171,7 @@ test("Owner can create, list, partially update, and delete all BELFOSA entities"
 
   await assertSucceeds(alice.doc(`users/${ALICE_UID}/settings/salon`).set(validSettings(ALICE_UID, created)));
   await assertSucceeds(alice.doc(`users/${ALICE_UID}/settings/salon`).update({
+    businessName: "Studio Glow RD",
     pinCode: "4321",
     lastBackupLabel: "Hoy, 09:15 AM",
     updatedAt: pastDate(1000),
@@ -243,6 +246,62 @@ test("Security bounds reject ghost fields, @DocumentId id key, future timestamps
     dateIso: "22/12/2026",
   }));
 
+  // Invalid archived type rejected
+  await assertFails(alice.doc(`users/${ALICE_UID}/clients/4`).set({
+    ...validClient(ALICE_UID, 4, created),
+    archived: "yes",
+  }));
+
+  // Empty businessName rejected
+  await assertFails(alice.doc(`users/${ALICE_UID}/settings/salon`).set({
+    ...validSettings(ALICE_UID, created),
+    businessName: "",
+  }));
+
   // Empty collection list succeeds for owner
   await assertSucceeds(alice.collection(`users/${ALICE_UID}/timeBlocks`).get());
 });
+
+test("Optional isDemo boolean flag is accepted and non-boolean values are rejected", async () => {
+  const alice = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const created = pastDate(10000);
+
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}/clients/10`).set({
+    ...validClient(ALICE_UID, 10, created),
+    isDemo: true,
+  }));
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}/clients/10`).update({
+    isDemo: false,
+    updatedAt: pastDate(1000),
+  }));
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}/services/10`).set({
+    ...validService(ALICE_UID, 10, created),
+    isDemo: true,
+  }));
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}/appointments/10`).set({
+    ...validAppointment(ALICE_UID, 10, created),
+    isDemo: true,
+  }));
+  await assertSucceeds(alice.doc(`users/${ALICE_UID}/timeBlocks/10`).set({
+    ...validTimeBlock(ALICE_UID, 10, created),
+    isDemo: true,
+  }));
+
+  await assertFails(alice.doc(`users/${ALICE_UID}/clients/11`).set({
+    ...validClient(ALICE_UID, 11, created),
+    isDemo: "true",
+  }));
+  await assertFails(alice.doc(`users/${ALICE_UID}/services/11`).set({
+    ...validService(ALICE_UID, 11, created),
+    isDemo: 1,
+  }));
+  await assertFails(alice.doc(`users/${ALICE_UID}/appointments/11`).set({
+    ...validAppointment(ALICE_UID, 11, created),
+    isDemo: "yes",
+  }));
+  await assertFails(alice.doc(`users/${ALICE_UID}/timeBlocks/11`).set({
+    ...validTimeBlock(ALICE_UID, 11, created),
+    isDemo: "false",
+  }));
+});
+

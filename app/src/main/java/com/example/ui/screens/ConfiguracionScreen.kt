@@ -33,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,19 +45,32 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material3.Icon
 import com.example.data.SalonSettingsEntity
 import com.example.data.SyncState
 import com.example.ui.components.ContextualHeader
 import com.example.ui.components.SyncStatusPill
+import com.example.ui.theme.Disponible
+import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.FueraHorario
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightPrimaryContainer
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.OcupadoContainer
+import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnFueraHorario
+import com.example.ui.theme.OnOcupadoContainer
 import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatTime12h
+import com.example.viewmodel.DemoDataSummary
+import com.example.viewmodel.RealDataSummary
 
 @Composable
 fun ConfiguracionScreen(
@@ -64,15 +78,26 @@ fun ConfiguracionScreen(
     syncState: SyncState = SyncState.SYNCED,
     pendingChangesCount: Int = 0,
     userEmail: String = "",
+    demoSummary: DemoDataSummary = DemoDataSummary(),
+    realSummary: RealDataSummary = RealDataSummary(),
     onSaveSettings: (SalonSettingsEntity, String) -> Unit,
+    onUpdateBusinessName: (String, onResult: (Boolean, String) -> Unit) -> Unit = { _, _ -> },
     onSyncNow: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onCleanupDemoClick: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var businessNameDraft by rememberSaveable { mutableStateOf(settings.businessName) }
+    var businessNameError by remember { mutableStateOf<String?>(null) }
+    var businessNameSuccess by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(settings.businessName) {
+        businessNameDraft = settings.businessName
+    }
 
     val workingSet = remember(settings.workingDaysCsv) {
         settings.workingDaysCsv.split(",").mapNotNull { it.trim().toIntOrNull() }.toSet()
@@ -92,14 +117,14 @@ fun ConfiguracionScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Negocio
+            // Información del negocio
             item {
                 Column(
                     modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = "NEGOCIO",
+                        text = "INFORMACIÓN DEL NEGOCIO",
                         style = MaterialTheme.typography.labelMedium,
                         color = OnPendienteContainer
                     )
@@ -110,8 +135,58 @@ fun ConfiguracionScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            SettingRow("Nombre del negocio") {
-                                Text(settings.businessName, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            OutlinedTextField(
+                                value = businessNameDraft,
+                                onValueChange = {
+                                    if (it.length <= 100) {
+                                        businessNameDraft = it
+                                        businessNameError = null
+                                        businessNameSuccess = null
+                                    }
+                                },
+                                label = { Text("Nombre comercial del negocio") },
+                                singleLine = true,
+                                isError = businessNameError != null,
+                                supportingText = {
+                                    when {
+                                        businessNameError != null -> Text(businessNameError.orEmpty())
+                                        businessNameSuccess != null -> Text(
+                                            text = businessNameSuccess.orEmpty(),
+                                            color = Disponible
+                                        )
+                                        else -> Text("Se muestra en el inicio, barra superior y comprobantes.")
+                                    }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("settings_business_name_input")
+                            )
+                            Button(
+                                onClick = {
+                                    val clean = businessNameDraft.trim()
+                                    if (clean.isEmpty()) {
+                                        businessNameError = "El nombre del negocio no puede estar vacío"
+                                        businessNameSuccess = null
+                                    } else {
+                                        businessNameError = null
+                                        onUpdateBusinessName(clean) { ok, msg ->
+                                            if (ok) {
+                                                businessNameSuccess = "Cambios guardados correctamente"
+                                            } else {
+                                                businessNameError = msg
+                                            }
+                                        }
+                                    }
+                                },
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("settings_save_business_name_button")
+                            ) {
+                                Text("Guardar cambios", style = MaterialTheme.typography.labelLarge)
                             }
                             HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
                             SettingRow("Moneda") {
@@ -330,6 +405,91 @@ fun ConfiguracionScreen(
                                     ) {
                                         Text("Cerrar sesión", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Datos de producción y limpieza de ejemplos
+            item {
+                Column(
+                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "DATOS DE PRODUCCIÓN",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnPendienteContainer
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = LightSurface,
+                        border = BorderStroke(1.dp, LightOutlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            SettingRow(
+                                label = "Registros reales",
+                                subtitle = "${realSummary.clientsCount} clienta(s) · ${realSummary.servicesCount} servicio(s) · ${realSummary.appointmentsCount} cita(s)"
+                            ) {
+                                Surface(shape = CircleShape, color = DisponibleContainer) {
+                                    Text(
+                                        text = "Protegidos",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OnDisponibleContainer,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                            if (demoSummary.hasDemoData) {
+                                Text(
+                                    text = "Hay ${demoSummary.totalCount} registro(s) de demostración (${demoSummary.clientsCount} clienta, ${demoSummary.servicesCount} servicio, ${demoSummary.appointmentsCount} cita). No afectan tus ingresos ni horarios reales.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Button(
+                                    onClick = onCleanupDemoClick,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = OcupadoContainer,
+                                        contentColor = OnOcupadoContainer
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("settings_cleanup_demo_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.DeleteOutline,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Eliminar datos de demostración", style = MaterialTheme.typography.labelLarge)
+                                }
+                            } else {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.testTag("settings_production_clean_badge")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Disponible,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Base de datos limpia · Sin registros de demostración",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Disponible
+                                    )
                                 }
                             }
                         }

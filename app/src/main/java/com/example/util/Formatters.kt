@@ -6,6 +6,17 @@ import java.util.Locale
 
 const val DEFAULT_SALON_DATE_ISO = "2026-12-22"
 
+fun currentIsoDate(): String {
+    val cal = Calendar.getInstance()
+    return String.format(Locale.US, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH))
+}
+
+fun currentMonthYearShortEs(): String {
+    val cal = Calendar.getInstance()
+    val month = monthShortEs.getOrElse(cal.get(Calendar.MONTH)) { "ene" }
+    return "$month ${cal.get(Calendar.YEAR)}"
+}
+
 private val monthNamesEs = listOf(
     "enero", "febrero", "marzo", "abril", "mayo", "junio",
     "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
@@ -176,3 +187,49 @@ fun monthGridCells(year: Int, monthZeroIndexed: Int): List<MonthDayCell> {
         cell
     }
 }
+
+fun formatReceiptText(
+    businessName: String,
+    clientName: String,
+    clientPhone: String,
+    serviceName: String,
+    dateIso: String,
+    startHour: Int,
+    startMinute: Int,
+    durationMinutes: Int,
+    price: Int,
+    statusLabel: String,
+    paymentStatusLabel: String,
+    paymentMethodLabel: String? = null
+): String {
+    val cleanBrand = businessName.trim().ifEmpty { "Salón" }
+    val paymentLine = if (!paymentMethodLabel.isNullOrBlank()) {
+        "$paymentStatusLabel ($paymentMethodLabel)"
+    } else {
+        paymentStatusLabel
+    }
+    return buildString {
+        appendLine(cleanBrand)
+        appendLine("Comprobante de cita")
+        appendLine("────────────────────────")
+        appendLine("Clienta: $clientName")
+        if (clientPhone.isNotBlank()) appendLine("Teléfono: $clientPhone")
+        appendLine("Servicio: $serviceName")
+        appendLine("Fecha: ${formatShortDateEs(dateIso)}")
+        appendLine("Hora: ${formatTimeRange12h(startHour, startMinute, durationMinutes)}")
+        appendLine("Estado: $statusLabel")
+        appendLine("Pago: $paymentLine")
+        appendLine("Total: ${formatRD(price)}")
+        appendLine("────────────────────────")
+        append("Gracias por tu preferencia en $cleanBrand.")
+    }
+}
+
+fun slugifyBusinessName(businessName: String): String {
+    val slug = businessName.trim()
+        .lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9]+"), "-")
+        .trim('-')
+    return slug.ifBlank { "salon" }
+}
+

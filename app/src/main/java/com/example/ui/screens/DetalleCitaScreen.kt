@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -24,8 +25,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.ReceiptLong
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -47,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentEntity
@@ -56,6 +62,7 @@ import com.example.data.PaymentStatus
 import com.example.ui.components.AppointmentStatusBadge
 import com.example.ui.components.ClientAvatar
 import com.example.ui.components.ContextualHeader
+import com.example.ui.components.DemoBadge
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.LightOutlineVariant
@@ -67,22 +74,29 @@ import com.example.ui.theme.OcupadoContainer
 import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnOcupadoContainer
 import com.example.ui.theme.OnPendienteContainer
+import com.example.ui.theme.PendienteContainer
 import com.example.util.formatRD
+import com.example.util.formatReceiptText
 import com.example.util.formatShortDateEs
 import com.example.util.formatTimeRange12h
 import com.example.viewmodel.AppointmentDetailItem
 
 @Composable
 fun DetalleCitaScreen(
+    businessName: String,
     item: AppointmentDetailItem?,
     onBack: () -> Unit,
     onEdit: (Long) -> Unit,
     onOpenClient: (Long) -> Unit,
     onUpdateStatus: (AppointmentEntity, AppointmentStatus) -> Unit,
-    onRegisterPayment: (AppointmentEntity, PaymentMethod) -> Unit
+    onRegisterPayment: (AppointmentEntity, PaymentMethod) -> Unit,
+    onDeleteDemoAppointment: (AppointmentEntity, onDeleted: () -> Unit) -> Unit = { _, _ -> }
 ) {
+    val context = LocalContext.current
     var showPaymentDialog by remember { mutableStateOf(false) }
     var showCancelDialog by remember { mutableStateOf(false) }
+    var showReceiptDialog by remember { mutableStateOf(false) }
+    var showDeleteDemoDialog by remember { mutableStateOf(false) }
     var selectedMethod by remember { mutableStateOf(PaymentMethod.EFECTIVO) }
 
     Column(
@@ -117,6 +131,39 @@ fun DetalleCitaScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Demo notice banner
+            if (appt.isDemo) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = PendienteContainer,
+                        border = BorderStroke(1.dp, OnPendienteContainer.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth()
+                            .testTag("detail_demo_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Science,
+                                contentDescription = null,
+                                tint = OnPendienteContainer,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Registro de demostración. No suma en ingresos reales ni bloquea horarios.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = OnPendienteContainer
+                            )
+                        }
+                    }
+                }
+            }
+
             // Client + status card
             item {
                 Surface(
@@ -146,10 +193,18 @@ fun DetalleCitaScreen(
                             )
                             Column {
                                 Text(item.client?.name ?: "Clienta", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
-                                Text(item.client?.phone ?: "", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(item.client?.phone.orEmpty().ifBlank { if (appt.isDemo) "Sin teléfono · Ejemplo" else "Sin teléfono" }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        AppointmentStatusBadge(statusName = appt.status)
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (appt.isDemo) {
+                                DemoBadge("DEMO")
+                            }
+                            AppointmentStatusBadge(statusName = appt.status)
+                        }
                     }
                 }
             }
@@ -323,6 +378,39 @@ fun DetalleCitaScreen(
                             Text("Cancelar", style = MaterialTheme.typography.labelMedium)
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = { showReceiptDialog = true },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, LightOutlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("detail_receipt_button")
+                    ) {
+                        Icon(Icons.Outlined.ReceiptLong, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text("Ver comprobante", style = MaterialTheme.typography.labelLarge, color = LightPrimary)
+                    }
+
+                    if (appt.isDemo) {
+                        Button(
+                            onClick = { showDeleteDemoDialog = true },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = OcupadoContainer,
+                                contentColor = OnOcupadoContainer
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("detail_delete_demo_button")
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Eliminar cita de ejemplo", style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
                 }
             }
         }
@@ -397,6 +485,117 @@ fun DetalleCitaScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCancelDialog = false }) { Text("Mantener", color = LightPrimary) }
+            }
+        )
+    }
+
+    if (showReceiptDialog && item != null) {
+        val statusLabel = runCatching { AppointmentStatus.valueOf(item.appointment.status).label }
+            .getOrDefault("Confirmada")
+        val payStatusLabel = runCatching { PaymentStatus.valueOf(item.appointment.paymentStatus).label }
+            .getOrDefault("Pendiente de cobro")
+        val payMethod = if (item.appointment.paymentStatus == PaymentStatus.PAGADO.name) {
+            runCatching { PaymentMethod.valueOf(item.appointment.paymentMethod).label }.getOrNull()
+        } else null
+        val receiptText = formatReceiptText(
+            businessName = businessName,
+            clientName = item.client?.name ?: "Clienta",
+            clientPhone = item.client?.phone.orEmpty(),
+            serviceName = item.service?.name ?: "Servicio",
+            dateIso = item.appointment.dateIso,
+            startHour = item.appointment.startHour,
+            startMinute = item.appointment.startMinute,
+            durationMinutes = item.appointment.durationMinutes,
+            price = item.appointment.price,
+            statusLabel = statusLabel,
+            paymentStatusLabel = payStatusLabel,
+            paymentMethodLabel = payMethod
+        )
+        AlertDialog(
+            onDismissRequest = { showReceiptDialog = false },
+            containerColor = LightSurface,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(businessName, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text("Comprobante de cita", style = MaterialTheme.typography.labelSmall, color = OnPendienteContainer)
+                }
+            },
+            text = {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = LightSurfaceContainerLow,
+                    border = BorderStroke(1.dp, LightOutlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = receiptText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Comprobante — $businessName")
+                            putExtra(Intent.EXTRA_TEXT, receiptText)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Compartir comprobante"))
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                    modifier = Modifier.testTag("detail_share_receipt_button")
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Compartir")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReceiptDialog = false }) {
+                    Text("Cerrar", color = LightPrimary)
+                }
+            }
+        )
+    }
+
+    if (showDeleteDemoDialog && item != null) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDemoDialog = false },
+            containerColor = LightSurface,
+            title = { Text("Eliminar cita de ejemplo", style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Text(
+                    text = "¿Deseas eliminar esta cita de demostración? Tus citas, clientas y pagos reales no se verán afectados.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteDemoDialog = false
+                        onDeleteDemoAppointment(item.appointment) {
+                            onBack()
+                        }
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OcupadoContainer,
+                        contentColor = OnOcupadoContainer
+                    ),
+                    modifier = Modifier.testTag("detail_confirm_delete_demo_button")
+                ) {
+                    Text("Eliminar ejemplo")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDemoDialog = false }) {
+                    Text("Cancelar", color = LightPrimary)
+                }
             }
         )
     }

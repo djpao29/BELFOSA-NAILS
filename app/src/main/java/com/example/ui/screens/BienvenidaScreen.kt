@@ -106,7 +106,7 @@ fun BienvenidaScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_salon_welcome_hero),
-                    contentDescription = "Estudio BELFOSA NAILS",
+                    contentDescription = "Estudio $businessName",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()

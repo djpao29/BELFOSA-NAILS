@@ -19,6 +19,8 @@ data class FirestoreClient(
     val avatarUrl: String = "",
     val baseVisitsCount: Long = 0L,
     val baseTotalSpent: Long = 0L,
+    val archived: Boolean = false,
+    val isDemo: Boolean = false,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -30,7 +32,9 @@ data class FirestoreClient(
         memberSince = memberSince,
         avatarUrl = avatarUrl,
         baseVisitsCount = baseVisitsCount.toInt(),
-        baseTotalSpent = baseTotalSpent.toInt()
+        baseTotalSpent = baseTotalSpent.toInt(),
+        isArchived = archived,
+        isDemo = isDemo
     )
 }
 
@@ -45,6 +49,7 @@ data class FirestoreService(
     val price: Long = 0L,
     val active: Boolean = true,
     val imageKey: String = "",
+    val isDemo: Boolean = false,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -54,7 +59,8 @@ data class FirestoreService(
         durationMinutes = durationMinutes.toInt(),
         price = price.toInt(),
         isActive = active,
-        imageKey = imageKey
+        imageKey = imageKey,
+        isDemo = isDemo
     )
 }
 
@@ -75,6 +81,7 @@ data class FirestoreAppointment(
     val paymentStatus: String = PaymentStatus.PENDIENTE.name,
     val paymentMethod: String = PaymentMethod.EFECTIVO.name,
     val notes: String = "",
+    val isDemo: Boolean = false,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -97,7 +104,8 @@ data class FirestoreAppointment(
             status = safeStatus,
             paymentStatus = safePayStatus,
             paymentMethod = safePayMethod,
-            notes = notes
+            notes = notes,
+            isDemo = isDemo
         )
     }
 }
@@ -115,6 +123,7 @@ data class FirestoreTimeBlock(
     val endMinute: Long = 59L,
     val reason: String = "Horario bloqueado",
     val fullDay: Boolean = false,
+    val isDemo: Boolean = false,
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -126,7 +135,8 @@ data class FirestoreTimeBlock(
         endHour = endHour.toInt(),
         endMinute = endMinute.toInt(),
         reason = reason,
-        isFullDay = fullDay
+        isFullDay = fullDay,
+        isDemo = isDemo
     )
 }
 
@@ -149,7 +159,7 @@ data class FirestoreSalonSettings(
     val bufferMinutes: Long = 15L,
     val workingDaysCsv: String = "1,2,3,4,5,6",
     val notificationsEnabled: Boolean = true,
-    val lastBackupLabel: String = "Hoy, 08:00 a. m.",
+    val lastBackupLabel: String = "Sin respaldos aún",
     val createdAt: Timestamp? = null,
     val updatedAt: Timestamp? = null
 ) {
@@ -183,6 +193,8 @@ internal fun ClientEntity.toFirestoreCreateMap(userId: String): Map<String, Any>
     "avatarUrl" to avatarUrl.trim().take(1024),
     "baseVisitsCount" to baseVisitsCount.coerceIn(0, 100000),
     "baseTotalSpent" to baseTotalSpent.coerceIn(0, 100000000),
+    "archived" to isArchived,
+    "isDemo" to isDemo,
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp()
 )
@@ -195,6 +207,8 @@ internal fun ClientEntity.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
     "avatarUrl" to avatarUrl.trim().take(1024),
     "baseVisitsCount" to baseVisitsCount.coerceIn(0, 100000),
     "baseTotalSpent" to baseTotalSpent.coerceIn(0, 100000000),
+    "archived" to isArchived,
+    "isDemo" to isDemo,
     "updatedAt" to FieldValue.serverTimestamp()
 )
 
@@ -206,6 +220,7 @@ internal fun ServiceEntity.toFirestoreCreateMap(userId: String): Map<String, Any
     "price" to price.coerceIn(0, 10000000),
     "active" to isActive,
     "imageKey" to imageKey.trim().take(60),
+    "isDemo" to isDemo,
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp()
 )
@@ -216,6 +231,7 @@ internal fun ServiceEntity.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
     "price" to price.coerceIn(0, 10000000),
     "active" to isActive,
     "imageKey" to imageKey.trim().take(60),
+    "isDemo" to isDemo,
     "updatedAt" to FieldValue.serverTimestamp()
 )
 
@@ -233,6 +249,7 @@ internal fun AppointmentEntity.toFirestoreCreateMap(userId: String): Map<String,
     "paymentStatus" to (enumValues<PaymentStatus>().firstOrNull { it.name == paymentStatus }?.name ?: PaymentStatus.PENDIENTE.name),
     "paymentMethod" to (enumValues<PaymentMethod>().firstOrNull { it.name == paymentMethod }?.name ?: PaymentMethod.EFECTIVO.name),
     "notes" to notes.trim().take(1000),
+    "isDemo" to isDemo,
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp()
 )
@@ -249,6 +266,7 @@ internal fun AppointmentEntity.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
     "paymentStatus" to (enumValues<PaymentStatus>().firstOrNull { it.name == paymentStatus }?.name ?: PaymentStatus.PENDIENTE.name),
     "paymentMethod" to (enumValues<PaymentMethod>().firstOrNull { it.name == paymentMethod }?.name ?: PaymentMethod.EFECTIVO.name),
     "notes" to notes.trim().take(1000),
+    "isDemo" to isDemo,
     "updatedAt" to FieldValue.serverTimestamp()
 )
 
@@ -262,6 +280,7 @@ internal fun TimeBlockEntity.toFirestoreCreateMap(userId: String): Map<String, A
     "endMinute" to endMinute.coerceIn(0, 59),
     "reason" to reason.trim().ifEmpty { "Horario bloqueado" }.take(200),
     "fullDay" to isFullDay,
+    "isDemo" to isDemo,
     "createdAt" to FieldValue.serverTimestamp(),
     "updatedAt" to FieldValue.serverTimestamp()
 )
@@ -274,6 +293,7 @@ internal fun TimeBlockEntity.toFirestoreUpdateMap(): Map<String, Any> = mapOf(
     "endMinute" to endMinute.coerceIn(0, 59),
     "reason" to reason.trim().ifEmpty { "Horario bloqueado" }.take(200),
     "fullDay" to isFullDay,
+    "isDemo" to isDemo,
     "updatedAt" to FieldValue.serverTimestamp()
 )
 

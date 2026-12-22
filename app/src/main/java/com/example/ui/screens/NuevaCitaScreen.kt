@@ -23,12 +23,16 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.CalendarToday
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,9 +48,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,21 +70,34 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.example.ui.components.ContextualHeader
+import com.example.ui.theme.Disponible
+import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.DoradoSuave
 import com.example.ui.theme.FueraHorario
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
+import com.example.ui.theme.LightPrimaryContainer
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.Ocupado
+import com.example.ui.theme.OcupadoContainer
+import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnFueraHorario
+import com.example.ui.theme.OnOcupadoContainer
+import com.example.ui.theme.OnPendienteContainer
+import com.example.ui.theme.PendienteContainer
 import com.example.util.formatRD
 import com.example.util.formatShortDateEs
+import com.example.util.formatTime12h
+import com.example.util.formatTimeRange12h
 import com.example.util.parseIsoDate
 import com.example.util.toIsoDate
 import com.example.viewmodel.SalonUiState
+import com.example.viewmodel.SlotConflictType
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -99,22 +120,44 @@ fun NuevaCitaScreen(
         minute: Int,
         durationMinutes: Int,
         price: Int,
-        notes: String
+        notes: String,
+        allowOutsideHoursOverride: Boolean
     ) -> Unit,
     onBack: () -> Unit
 ) {
     val existingAppt = remember(editAppointmentId, uiState.appointments) {
         if (editAppointmentId > 0L) uiState.appointments.firstOrNull { it.id == editAppointmentId } else null
     }
-    val activeServices = remember(uiState.services) {
-        uiState.services.filter { it.isActive }.ifEmpty { uiState.services }
+    val activeServices = remember(uiState.services, existingAppt) {
+        val realActive = uiState.services.filter { !it.isDemo && (it.isActive || it.id == existingAppt?.serviceId) }
+        when {
+            existingAppt != null -> uiState.services.filter { it.isActive || it.id == existingAppt.serviceId }
+            realActive.isNotEmpty() -> realActive
+            else -> uiState.services.filter { it.isActive }.ifEmpty { uiState.services }
+        }
+    }
+
+    val selectableClients = remember(uiState.clients, existingAppt) {
+        val realActive = uiState.clients.filter { !it.isDemo && !it.isArchived }
+        when {
+            existingAppt != null -> uiState.clients.filter { !it.isArchived || it.id == existingAppt.clientId }
+            realActive.isNotEmpty() -> realActive
+            else -> uiState.clients.filter { !it.isArchived }
+        }
+    }
+
+    val onlyDemoClients = remember(uiState.clients, existingAppt) {
+        existingAppt == null && uiState.realActiveClients.isEmpty() && selectableClients.any { it.isDemo }
+    }
+    val onlyDemoServices = remember(uiState.services, existingAppt) {
+        existingAppt == null && uiState.realServices.none { it.isActive } && activeServices.any { it.isDemo }
     }
 
     var selectedClientId by rememberSaveable {
         mutableLongStateOf(
             existingAppt?.clientId
                 ?: initialClientId.takeIf { it > 0L }
-                ?: uiState.clients.firstOrNull()?.id ?: 0L
+                ?: selectableClients.firstOrNull()?.id ?: 0L
         )
     }
     var selectedServiceId by rememberSaveable {
@@ -134,11 +177,57 @@ fun NuevaCitaScreen(
         mutableIntStateOf(existingAppt?.startMinute ?: if (initialMinute >= 0) initialMinute else 0)
     }
     var notes by rememberSaveable { mutableStateOf(existingAppt?.notes ?: "") }
+    val suggestedCandidates = remember {
+        setOf(9 to 0, 10 to 0, 11 to 30, 14 to 0, 15 to 0, 16 to 30, 17 to 30, 18 to 30)
+    }
+    var useManualTime by rememberSaveable {
+        mutableStateOf(
+            existingAppt != null && (existingAppt.startHour to existingAppt.startMinute) !in suggestedCandidates
+        )
+    }
+    var adminOverrideEnabled by rememberSaveable { mutableStateOf(false) }
+    var showTimePickerDialog by remember { mutableStateOf(false) }
+    var showOutsideHoursConfirmDialog by remember { mutableStateOf(false) }
+
+    // 12-hour editable draft fields synced with selectedHour / selectedMinute
+    var manualHourText by rememberSaveable {
+        mutableStateOf(to12HourValue(selectedHour).toString())
+    }
+    var manualMinuteText by rememberSaveable {
+        mutableStateOf(selectedMinute.toString().padStart(2, '0'))
+    }
+    var manualIsPm by rememberSaveable { mutableStateOf(selectedHour >= 12) }
+
+    fun apply24HourTime(hour24: Int, minute: Int) {
+        selectedHour = hour24.coerceIn(0, 23)
+        selectedMinute = minute.coerceIn(0, 59)
+        manualHourText = to12HourValue(selectedHour).toString()
+        manualMinuteText = selectedMinute.toString().padStart(2, '0')
+        manualIsPm = selectedHour >= 12
+    }
+
+    fun tryCommitManualFields(hText: String, mText: String, isPm: Boolean) {
+        val h12 = hText.toIntOrNull()
+        val m = mText.toIntOrNull()
+        if (h12 != null && h12 in 1..12 && m != null && m in 0..59) {
+            selectedHour = to24HourValue(h12, isPm)
+            selectedMinute = m
+        }
+    }
+
+    val manualFieldsValid = remember(useManualTime, manualHourText, manualMinuteText) {
+        if (!useManualTime) true
+        else {
+            val h12 = manualHourText.toIntOrNull()
+            val m = manualMinuteText.toIntOrNull()
+            h12 != null && h12 in 1..12 && m != null && m in 0..59
+        }
+    }
 
     // Keep defaults synced once Room loads
-    LaunchedEffect(uiState.clients, uiState.services) {
-        if (selectedClientId == 0L && uiState.clients.isNotEmpty()) {
-            selectedClientId = uiState.clients.first().id
+    LaunchedEffect(selectableClients, uiState.services) {
+        if (selectedClientId == 0L && selectableClients.isNotEmpty()) {
+            selectedClientId = selectableClients.first().id
         }
         if (selectedServiceId == 0L && activeServices.isNotEmpty()) {
             selectedServiceId = activeServices.first().id
@@ -148,20 +237,52 @@ fun NuevaCitaScreen(
     val selectedClient = uiState.clients.firstOrNull { it.id == selectedClientId }
     val selectedService = uiState.services.firstOrNull { it.id == selectedServiceId } ?: activeServices.firstOrNull()
     val durationMinutes = selectedService?.durationMinutes ?: 60
-    val price = selectedService?.price ?: 1200
+    val price = selectedService?.price ?: 0
 
     val slotOptions = remember(dateIso, durationMinutes, uiState.appointments, uiState.timeBlocks, uiState.settings, editAppointmentId) {
         uiState.bookingSlotsForDate(dateIso, durationMinutes, existingAppt?.id)
     }
 
-    // If current selected slot is unavailable, pick the first available automatically
-    LaunchedEffect(slotOptions) {
-        val currentOk = slotOptions.any { it.hour == selectedHour && it.minute == selectedMinute && it.isAvailable }
-        if (!currentOk) {
-            slotOptions.firstOrNull { it.isAvailable }?.let {
-                selectedHour = it.hour
-                selectedMinute = it.minute
+    // Auto-select first available slot ONLY in suggested-slots mode
+    LaunchedEffect(slotOptions, useManualTime) {
+        if (!useManualTime) {
+            val currentOk = slotOptions.any { it.hour == selectedHour && it.minute == selectedMinute && it.isAvailable }
+            if (!currentOk) {
+                slotOptions.firstOrNull { it.isAvailable }?.let {
+                    apply24HourTime(it.hour, it.minute)
+                }
             }
+        }
+    }
+
+    // Unified single-source-of-truth validation
+    val validation = remember(
+        dateIso, selectedHour, selectedMinute, durationMinutes,
+        uiState.appointments, uiState.timeBlocks, uiState.settings,
+        existingAppt?.id, adminOverrideEnabled, useManualTime, manualFieldsValid
+    ) {
+        if (useManualTime && !manualFieldsValid) {
+            com.example.viewmodel.SlotValidationResult(
+                isValid = false,
+                conflictType = SlotConflictType.INVALID_TIME,
+                message = "Ingresa una hora válida (1–12) y minutos (00–59) en formato AM/PM."
+            )
+        } else {
+            uiState.validateSlotForDate(
+                dateIso = dateIso,
+                hour = selectedHour,
+                minute = selectedMinute,
+                serviceDurationMinutes = durationMinutes,
+                excludeAppointmentId = existingAppt?.id,
+                allowOutsideHoursOverride = useManualTime && adminOverrideEnabled
+            )
+        }
+    }
+
+    // Reset admin override automatically if no longer needed (e.g., user picked an in-hours slot)
+    LaunchedEffect(validation.requiresAdminOverride) {
+        if (!validation.requiresAdminOverride && adminOverrideEnabled) {
+            adminOverrideEnabled = false
         }
     }
 
@@ -170,8 +291,24 @@ fun NuevaCitaScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAddClient by remember { mutableStateOf(false) }
 
-    val canSubmit = selectedClient != null && selectedService != null &&
-        slotOptions.any { it.hour == selectedHour && it.minute == selectedMinute && it.isAvailable }
+    val canSubmit = selectedClient != null && selectedService != null && validation.isValid && manualFieldsValid
+
+    fun submitBooking() {
+        if (selectedClient != null && selectedService != null && validation.isValid) {
+            onConfirmBooking(
+                existingAppt?.id,
+                selectedClient.id,
+                selectedService.id,
+                dateIso,
+                selectedHour,
+                selectedMinute,
+                durationMinutes,
+                price,
+                notes,
+                useManualTime && adminOverrideEnabled && validation.requiresAdminOverride
+            )
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -222,9 +359,21 @@ fun NuevaCitaScreen(
                         onExpandedChange = { clientMenuExpanded = it }
                     ) {
                         OutlinedTextField(
-                            value = selectedClient?.let { "${it.name} · ${it.phone}" } ?: "Selecciona una clienta",
+                            value = selectedClient?.let {
+                                val phoneSuffix = if (it.phone.isNotBlank()) " · ${it.phone}" else ""
+                                val demoSuffix = if (it.isDemo) " (DEMO)" else ""
+                                "${it.name}$phoneSuffix$demoSuffix"
+                            } ?: "Selecciona una clienta",
                             onValueChange = {},
                             readOnly = true,
+                            supportingText = if (onlyDemoClients) {
+                                {
+                                    Text(
+                                        text = "Aún no tienes clientas reales. Toca \"Agregar nueva clienta\" para registrar una.",
+                                        color = OnPendienteContainer
+                                    )
+                                }
+                            } else null,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = clientMenuExpanded) },
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -242,9 +391,11 @@ fun NuevaCitaScreen(
                             expanded = clientMenuExpanded,
                             onDismissRequest = { clientMenuExpanded = false }
                         ) {
-                            uiState.clients.forEach { client ->
+                            selectableClients.forEach { client ->
+                                val phoneSuffix = if (client.phone.isNotBlank()) " · ${client.phone}" else ""
+                                val demoSuffix = if (client.isDemo) " (DEMO)" else ""
                                 DropdownMenuItem(
-                                    text = { Text("${client.name} · ${client.phone}") },
+                                    text = { Text("${client.name}$phoneSuffix$demoSuffix") },
                                     onClick = {
                                         selectedClientId = client.id
                                         clientMenuExpanded = false
@@ -268,9 +419,17 @@ fun NuevaCitaScreen(
                         onExpandedChange = { serviceMenuExpanded = it }
                     ) {
                         OutlinedTextField(
-                            value = selectedService?.name ?: "Selecciona un servicio",
+                            value = selectedService?.let { if (it.isDemo) "${it.name} (DEMO)" else it.name } ?: "Selecciona un servicio",
                             onValueChange = {},
                             readOnly = true,
+                            supportingText = if (onlyDemoServices) {
+                                {
+                                    Text(
+                                        text = "Aún no tienes servicios reales. Crea tus servicios en la pestaña Servicios.",
+                                        color = OnPendienteContainer
+                                    )
+                                }
+                            } else null,
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = serviceMenuExpanded) },
                             shape = RoundedCornerShape(12.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -288,9 +447,10 @@ fun NuevaCitaScreen(
                             expanded = serviceMenuExpanded,
                             onDismissRequest = { serviceMenuExpanded = false }
                         ) {
-                            uiState.services.forEach { service ->
+                            activeServices.forEach { service ->
+                                val demoSuffix = if (service.isDemo) " (DEMO)" else ""
                                 DropdownMenuItem(
-                                    text = { Text("${service.name} · ${service.durationMinutes} min · ${formatRD(service.price)}") },
+                                    text = { Text("${service.name}$demoSuffix · ${service.durationMinutes} min · ${formatRD(service.price)}") },
                                     onClick = {
                                         selectedServiceId = service.id
                                         serviceMenuExpanded = false
@@ -377,70 +537,338 @@ fun NuevaCitaScreen(
                 }
             }
 
-            // Available time slots grid (3 columns)
+            // Two-mode time selector: suggested slots vs manual 12h AM/PM
             item {
                 Column(
                     modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                    Text("Horario de la cita", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+
+                    // Mode toggle pills
+                    Surface(
+                        shape = CircleShape,
+                        color = LightSurfaceContainerLow,
+                        border = BorderStroke(1.dp, LightOutlineVariant),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Horarios disponibles", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-                        Text("Toca para elegir", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = if (!useManualTime) LightPrimary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        useManualTime = false
+                                        adminOverrideEnabled = false
+                                    }
+                                    .testTag("time_mode_suggested")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "Horarios disponibles",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (!useManualTime) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = if (useManualTime) LightPrimary else Color.Transparent,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        useManualTime = true
+                                        manualHourText = to12HourValue(selectedHour).toString()
+                                        manualMinuteText = selectedMinute.toString().padStart(2, '0')
+                                        manualIsPm = selectedHour >= 12
+                                    }
+                                    .testTag("time_mode_manual")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = "Hora manual",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (useManualTime) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    val rows = slotOptions.chunked(3)
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rows.forEach { rowSlots ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    if (!useManualTime) {
+                        // Option A: Suggested available time slots grid (3 columns)
+                        val rows = slotOptions.chunked(3)
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            rows.forEach { rowSlots ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowSlots.forEach { slot ->
+                                        val isSelected = slot.isAvailable && slot.hour == selectedHour && slot.minute == selectedMinute
+                                        val bgColor = when {
+                                            isSelected -> LightPrimary
+                                            !slot.isAvailable -> FueraHorario
+                                            else -> LightSurface
+                                        }
+                                        val fgColor = when {
+                                            isSelected -> MaterialTheme.colorScheme.onPrimary
+                                            !slot.isAvailable -> OnFueraHorario
+                                            else -> MaterialTheme.colorScheme.onSurface
+                                        }
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = bgColor,
+                                            border = if (!isSelected && slot.isAvailable) BorderStroke(1.dp, LightOutlineVariant) else null,
+                                            shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(48.dp)
+                                                .alpha(if (slot.isAvailable) 1f else 0.6f)
+                                                .clip(CircleShape)
+                                                .clickable(enabled = slot.isAvailable) {
+                                                    apply24HourTime(slot.hour, slot.minute)
+                                                }
+                                                .testTag("slot_${slot.hour}_${slot.minute}")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = slot.label,
+                                                    style = MaterialTheme.typography.labelMedium.copy(
+                                                        textDecoration = if (!slot.isAvailable) TextDecoration.LineThrough else TextDecoration.None
+                                                    ),
+                                                    color = fgColor,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(3 - rowSlots.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Option B: Manual 12-hour AM/PM editor + Material TimePicker dialog
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = LightSurfaceContainerLow,
+                            border = BorderStroke(1.dp, LightOutlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                rowSlots.forEach { slot ->
-                                    val isSelected = slot.isAvailable && slot.hour == selectedHour && slot.minute == selectedMinute
-                                    val bgColor = when {
-                                        isSelected -> LightPrimary
-                                        !slot.isAvailable -> FueraHorario
-                                        else -> LightSurface
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Hora seleccionada (12 h)",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = if (manualFieldsValid) {
+                                                formatTimeRange12h(selectedHour, selectedMinute, durationMinutes)
+                                            } else {
+                                                "Hora incompleta"
+                                            },
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
                                     }
-                                    val fgColor = when {
-                                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                                        !slot.isAvailable -> OnFueraHorario
-                                        else -> MaterialTheme.colorScheme.onSurface
+                                    TextButton(
+                                        onClick = { showTimePickerDialog = true },
+                                        modifier = Modifier.testTag("manual_time_picker_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AccessTime,
+                                            contentDescription = "Abrir selector de reloj",
+                                            tint = LightPrimary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.size(4.dp))
+                                        Text("Usar reloj", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
                                     }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = bgColor,
-                                        border = if (!isSelected && slot.isAvailable) BorderStroke(1.dp, LightOutlineVariant) else null,
-                                        shadowElevation = if (isSelected) 2.dp else 0.dp,
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedTextField(
+                                        value = manualHourText,
+                                        onValueChange = { raw ->
+                                            val digits = raw.filter { it.isDigit() }.take(2)
+                                            manualHourText = digits
+                                            tryCommitManualFields(digits, manualMinuteText, manualIsPm)
+                                        },
+                                        label = { Text("Hora") },
+                                        placeholder = { Text("1–12") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(10.dp),
+                                        isError = manualHourText.toIntOrNull()?.let { it !in 1..12 } ?: true,
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(48.dp)
-                                            .alpha(if (slot.isAvailable) 1f else 0.6f)
-                                            .clip(CircleShape)
-                                            .clickable(enabled = slot.isAvailable) {
-                                                selectedHour = slot.hour
-                                                selectedMinute = slot.minute
-                                            }
-                                            .testTag("slot_${slot.hour}_${slot.minute}")
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
+                                            .testTag("manual_hour_input")
+                                    )
+                                    Text(":", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedTextField(
+                                        value = manualMinuteText,
+                                        onValueChange = { raw ->
+                                            val digits = raw.filter { it.isDigit() }.take(2)
+                                            manualMinuteText = digits
+                                            tryCommitManualFields(manualHourText, digits, manualIsPm)
+                                        },
+                                        label = { Text("Min") },
+                                        placeholder = { Text("00–59") },
+                                        singleLine = true,
+                                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                        shape = RoundedCornerShape(10.dp),
+                                        isError = manualMinuteText.toIntOrNull()?.let { it !in 0..59 } ?: true,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("manual_minute_input")
+                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (!manualIsPm) LightPrimary else LightSurface,
+                                            border = BorderStroke(1.dp, if (!manualIsPm) LightPrimary else LightOutlineVariant),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    manualIsPm = false
+                                                    tryCommitManualFields(manualHourText, manualMinuteText, false)
+                                                }
+                                                .testTag("manual_am_button")
+                                        ) {
                                             Text(
-                                                text = slot.label,
-                                                style = MaterialTheme.typography.labelMedium.copy(
-                                                    textDecoration = if (!slot.isAvailable) TextDecoration.LineThrough else TextDecoration.None
-                                                ),
-                                                color = fgColor,
-                                                maxLines = 1
+                                                text = "a. m.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (!manualIsPm) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                            )
+                                        }
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = if (manualIsPm) LightPrimary else LightSurface,
+                                            border = BorderStroke(1.dp, if (manualIsPm) LightPrimary else LightOutlineVariant),
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    manualIsPm = true
+                                                    tryCommitManualFields(manualHourText, manualMinuteText, true)
+                                                }
+                                                .testTag("manual_pm_button")
+                                        ) {
+                                            Text(
+                                                text = "p. m.",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (manualIsPm) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                                             )
                                         }
                                     }
                                 }
-                                repeat(3 - rowSlots.size) {
-                                    Spacer(modifier = Modifier.weight(1f))
+
+                                Text(
+                                    text = "Horario habitual: ${formatTime12h(uiState.settings.openHour, uiState.settings.openMinute)} – ${formatTime12h(uiState.settings.closeHour, uiState.settings.closeMinute)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    // Unified live validation feedback banner
+                    val bannerBg = when {
+                        validation.isValid && !validation.requiresAdminOverride -> DisponibleContainer
+                        validation.requiresAdminOverride -> PendienteContainer
+                        else -> OcupadoContainer
+                    }
+                    val bannerFg = when {
+                        validation.isValid && !validation.requiresAdminOverride -> OnDisponibleContainer
+                        validation.requiresAdminOverride -> OnPendienteContainer
+                        else -> OnOcupadoContainer
+                    }
+                    val bannerIcon = when {
+                        validation.isValid && !validation.requiresAdminOverride -> Icons.Outlined.CheckCircle
+                        validation.requiresAdminOverride -> Icons.Outlined.WarningAmber
+                        else -> Icons.Outlined.ErrorOutline
+                    }
+                    val bannerText = when {
+                        validation.isValid && !validation.requiresAdminOverride ->
+                            "Horario disponible: ${formatTimeRange12h(selectedHour, selectedMinute, durationMinutes)} ($durationMinutes min)"
+                        else -> validation.message ?: "Este horario no está disponible."
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = bannerBg,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("slot_validation_banner")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = bannerIcon,
+                                    contentDescription = null,
+                                    tint = bannerFg,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = bannerText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = bannerFg
+                                )
+                            }
+
+                            // Admin override ONLY in manual mode and ONLY for outside hours / non-working day / full-day block
+                            // NEVER shown for overlapping appointments or breaks!
+                            if (useManualTime && validation.requiresAdminOverride) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "Autorización de administradora (horario especial)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = bannerFg,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                    )
+                                    Switch(
+                                        checked = adminOverrideEnabled,
+                                        onCheckedChange = { adminOverrideEnabled = it },
+                                        colors = SwitchDefaults.colors(checkedTrackColor = LightPrimary),
+                                        modifier = Modifier.testTag("admin_override_switch")
+                                    )
                                 }
                             }
                         }
@@ -487,18 +915,10 @@ fun NuevaCitaScreen(
                 ) {
                     Button(
                         onClick = {
-                            if (selectedClient != null && selectedService != null) {
-                                onConfirmBooking(
-                                    existingAppt?.id,
-                                    selectedClient.id,
-                                    selectedService.id,
-                                    dateIso,
-                                    selectedHour,
-                                    selectedMinute,
-                                    durationMinutes,
-                                    price,
-                                    notes
-                                )
+                            if (useManualTime && adminOverrideEnabled && validation.requiresAdminOverride) {
+                                showOutsideHoursConfirmDialog = true
+                            } else {
+                                submitBooking()
                             }
                         },
                         enabled = canSubmit,
@@ -553,6 +973,75 @@ fun NuevaCitaScreen(
         }
     }
 
+    if (showTimePickerDialog) {
+        val pickerState = rememberTimePickerState(
+            initialHour = selectedHour,
+            initialMinute = selectedMinute,
+            is24Hour = false
+        )
+        AlertDialog(
+            onDismissRequest = { showTimePickerDialog = false },
+            containerColor = LightSurface,
+            title = { Text("Elegir hora", style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    TimePicker(state = pickerState)
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        apply24HourTime(pickerState.hour, pickerState.minute)
+                        showTimePickerDialog = false
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                    modifier = Modifier.testTag("time_picker_confirm_button")
+                ) {
+                    Text("Aplicar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showTimePickerDialog = false }) {
+                    Text("Cancelar", color = LightPrimary)
+                }
+            }
+        )
+    }
+
+    if (showOutsideHoursConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showOutsideHoursConfirmDialog = false },
+            containerColor = LightSurface,
+            title = { Text("Horario fuera de lo habitual", style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Text(
+                    text = "Vas a registrar esta cita en un horario especial (${formatTimeRange12h(selectedHour, selectedMinute, durationMinutes)}) fuera del horario laboral habitual.\n\nNo se superpone con otras citas existentes. ¿Deseas confirmar con autorización de administradora?",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showOutsideHoursConfirmDialog = false
+                        submitBooking()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                    modifier = Modifier.testTag("confirm_outside_hours_button")
+                ) {
+                    Text("Sí, confirmar cita")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showOutsideHoursConfirmDialog = false }) {
+                    Text("Revisar hora", color = LightPrimary)
+                }
+            }
+        )
+    }
+
     if (showQuickAddClient) {
         ClientFormDialog(
             title = "Nueva clienta",
@@ -570,6 +1059,19 @@ fun NuevaCitaScreen(
     }
 }
 
+private fun to12HourValue(hour24: Int): Int = when {
+    hour24 == 0 -> 12
+    hour24 > 12 -> hour24 - 12
+    else -> hour24
+}
+
+private fun to24HourValue(hour12: Int, isPm: Boolean): Int = when {
+    !isPm && hour12 == 12 -> 0
+    !isPm -> hour12
+    isPm && hour12 == 12 -> 12
+    else -> hour12 + 12
+}
+
 @Composable
 fun ClientFormDialog(
     title: String,
@@ -582,6 +1084,7 @@ fun ClientFormDialog(
     var name by rememberSaveable { mutableStateOf(initialName) }
     var phone by rememberSaveable { mutableStateOf(initialPhone) }
     var notes by rememberSaveable { mutableStateOf(initialNotes) }
+    var showNameError by rememberSaveable { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -591,9 +1094,16 @@ fun ClientFormDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Nombre completo") },
+                    onValueChange = {
+                        name = it
+                        if (showNameError && it.isNotBlank()) showNameError = false
+                    },
+                    label = { Text("Nombre completo *") },
                     singleLine = true,
+                    isError = showNameError,
+                    supportingText = if (showNameError) {
+                        { Text("El nombre completo es obligatorio") }
+                    } else null,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().testTag("client_name_input")
                 )
@@ -602,13 +1112,14 @@ fun ClientFormDialog(
                     onValueChange = { phone = it },
                     label = { Text("Teléfono") },
                     singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().testTag("client_phone_input")
                 )
                 OutlinedTextField(
                     value = notes,
                     onValueChange = { notes = it },
-                    label = { Text("Preferencias / notas") },
+                    label = { Text("Observaciones / notas") },
                     minLines = 2,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.fillMaxWidth().testTag("client_notes_input")
@@ -617,8 +1128,13 @@ fun ClientFormDialog(
         },
         confirmButton = {
             Button(
-                onClick = { if (name.isNotBlank()) onSave(name, phone, notes) },
-                enabled = name.isNotBlank(),
+                onClick = {
+                    if (name.isBlank()) {
+                        showNameError = true
+                    } else {
+                        onSave(name.trim(), phone.trim(), notes.trim())
+                    }
+                },
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
                 modifier = Modifier.testTag("client_save_button")

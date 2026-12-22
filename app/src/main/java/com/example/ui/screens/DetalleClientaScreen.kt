@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -27,13 +26,17 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,10 +51,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.data.ClientEntity
+import com.example.data.PaymentMethod
+import com.example.data.PaymentStatus
 import com.example.ui.components.ClientAvatar
 import com.example.ui.components.ContextualHeader
+import com.example.ui.components.DemoBadge
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.StatusPill
 import com.example.ui.theme.Disponible
+import com.example.ui.theme.FueraHorario
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightPrimaryContainer
@@ -59,6 +67,7 @@ import com.example.ui.theme.LightSecondaryContainer
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
 import com.example.ui.theme.Ocupado
+import com.example.ui.theme.OnFueraHorario
 import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatRD
 import com.example.util.formatShortDateEs
@@ -71,10 +80,13 @@ fun DetalleClientaScreen(
     clientInfo: ClientWithStats?,
     onBack: () -> Unit,
     onUpdateClient: (ClientEntity) -> Unit,
+    onDeleteOrArchiveClient: (ClientEntity, onDeletedPermanently: () -> Unit) -> Unit,
+    onRestoreClient: (ClientEntity) -> Unit,
     onOpenAppointment: (Long) -> Unit,
     onBookNewAppointment: (Long) -> Unit
 ) {
     var showEditDialog by remember { mutableStateOf(false) }
+    var showDeleteOrArchiveDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -99,6 +111,10 @@ fun DetalleClientaScreen(
         }
 
         val client = clientInfo.client
+        val apptCount = clientInfo.history.count { !it.appointment.isDemo }
+        val paidCount = clientInfo.history.count {
+            !it.appointment.isDemo && it.appointment.paymentStatus == PaymentStatus.PAGADO.name
+        }
 
         LazyColumn(
             modifier = Modifier.weight(1f),
@@ -125,13 +141,45 @@ fun DetalleClientaScreen(
                             size = 64.dp,
                             borderWidth = 2.dp
                         )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(client.name, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Text(client.phone, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(verticalArrangement = Arrangement.spacedBy(3.dp), modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = client.name,
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (client.isDemo) {
+                                    DemoBadge("DEMO")
+                                }
+                                if (client.isArchived) {
+                                    StatusPill(
+                                        text = "Archivada",
+                                        backgroundColor = FueraHorario,
+                                        contentColor = OnFueraHorario
+                                    )
+                                }
+                            }
                             Text(
-                                text = "Clienta frecuente · Desde ${client.memberSince}",
+                                text = client.phone.ifBlank { "Sin teléfono registrado" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = when {
+                                    client.isDemo -> "Registro de demostración · No cuenta en estadísticas"
+                                    client.isArchived -> "Registro archivado · Historial conservado"
+                                    else -> "Clienta frecuente · Desde ${client.memberSince}"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = OnPendienteContainer
+                                color = when {
+                                    client.isDemo -> OnPendienteContainer
+                                    client.isArchived -> OnFueraHorario
+                                    else -> OnPendienteContainer
+                                }
                             )
                         }
                     }
@@ -179,7 +227,7 @@ fun DetalleClientaScreen(
                         modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
                     ) {
                         Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text("Preferencias", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Text("Observaciones y preferencias", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text(client.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
@@ -225,7 +273,7 @@ fun DetalleClientaScreen(
             // History
             item {
                 Text(
-                    text = "Historial de citas",
+                    text = "Historial de citas y pagos",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth()
@@ -245,6 +293,9 @@ fun DetalleClientaScreen(
                 items(clientInfo.history, key = { it.appointment.id }) { item ->
                     val status = runCatching { AppointmentStatus.valueOf(item.appointment.status) }
                         .getOrDefault(AppointmentStatus.CONFIRMADA)
+                    val isPaid = item.appointment.paymentStatus == PaymentStatus.PAGADO.name
+                    val methodLabel = runCatching { PaymentMethod.valueOf(item.appointment.paymentMethod).label }
+                        .getOrDefault("Efectivo")
                     val statusColor = when (status) {
                         AppointmentStatus.COMPLETADA, AppointmentStatus.CONFIRMADA -> Disponible
                         AppointmentStatus.PENDIENTE -> OnPendienteContainer
@@ -265,12 +316,25 @@ fun DetalleClientaScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                                Text(item.service?.name ?: "Servicio", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                            Column(modifier = Modifier.weight(1f).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(item.service?.name ?: "Servicio", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    if (item.appointment.isDemo) {
+                                        DemoBadge("DEMO")
+                                    }
+                                }
                                 Text(
                                     text = "${formatShortDateEs(item.appointment.dateIso)} · ${formatTime12h(item.appointment.startHour, item.appointment.startMinute)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = if (isPaid) "Pagado · $methodLabel" else "Pendiente de cobro",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isPaid) Disponible else OnPendienteContainer
                                 )
                             }
                             Column(horizontalAlignment = Alignment.End) {
@@ -278,6 +342,35 @@ fun DetalleClientaScreen(
                                 Text(status.label, style = MaterialTheme.typography.labelSmall, color = statusColor)
                             }
                         }
+                    }
+                }
+            }
+
+            // Manage client action (Archive / Delete)
+            if (!client.isArchived) {
+                item {
+                    OutlinedButton(
+                        onClick = { showDeleteOrArchiveDialog = true },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, if (apptCount > 0) LightOutlineVariant else Ocupado),
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("client_detail_delete_or_archive_button")
+                    ) {
+                        Icon(
+                            imageVector = if (apptCount > 0) Icons.Outlined.Archive else Icons.Outlined.DeleteOutline,
+                            contentDescription = null,
+                            tint = if (apptCount > 0) OnPendienteContainer else Ocupado,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.size(8.dp))
+                        Text(
+                            text = if (apptCount > 0) "Archivar clienta" else "Eliminar clienta",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (apptCount > 0) OnPendienteContainer else Ocupado
+                        )
                     }
                 }
             }
@@ -293,19 +386,36 @@ fun DetalleClientaScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Button(
-                        onClick = { onBookNewAppointment(client.id) },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
-                        modifier = Modifier
-                            .widthIn(max = 600.dp)
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .testTag("client_detail_book_button")
-                    ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(modifier = Modifier.size(8.dp))
-                        Text("Reservar nueva cita", style = MaterialTheme.typography.labelLarge)
+                    if (client.isArchived) {
+                        Button(
+                            onClick = { onRestoreClient(client) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                            modifier = Modifier
+                                .widthIn(max = 600.dp)
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("client_detail_restore_button")
+                        ) {
+                            Icon(Icons.Outlined.Unarchive, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Reactivar clienta", style = MaterialTheme.typography.labelLarge)
+                        }
+                    } else {
+                        Button(
+                            onClick = { onBookNewAppointment(client.id) },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = LightPrimary),
+                            modifier = Modifier
+                                .widthIn(max = 600.dp)
+                                .fillMaxWidth()
+                                .height(52.dp)
+                                .testTag("client_detail_book_button")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+                            Spacer(modifier = Modifier.size(8.dp))
+                            Text("Reservar nueva cita", style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             }
@@ -323,6 +433,25 @@ fun DetalleClientaScreen(
             onSave = { name, phone, notes ->
                 showEditDialog = false
                 onUpdateClient(c.copy(name = name.trim(), phone = phone.trim(), notes = notes.trim()))
+            }
+        )
+    }
+
+    if (showDeleteOrArchiveDialog && clientInfo != null) {
+        val dialogApptCount = clientInfo.history.count { !it.appointment.isDemo }
+        val dialogPaidCount = clientInfo.history.count {
+            !it.appointment.isDemo && it.appointment.paymentStatus == PaymentStatus.PAGADO.name
+        }
+        DeleteOrArchiveClientDialog(
+            client = clientInfo.client,
+            appointmentCount = dialogApptCount,
+            paidCount = dialogPaidCount,
+            onDismiss = { showDeleteOrArchiveDialog = false },
+            onConfirm = {
+                showDeleteOrArchiveDialog = false
+                onDeleteOrArchiveClient(clientInfo.client) {
+                    onBack()
+                }
             }
         )
     }

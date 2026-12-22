@@ -1,10 +1,12 @@
 package com.example.ui.screens
 
+import android.content.Intent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -19,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -31,27 +34,37 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.data.AppointmentStatus
+import com.example.data.PaymentMethod
+import com.example.data.PaymentStatus
 import com.example.ui.components.AppointmentStatusBadge
+import com.example.ui.components.DemoBadge
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.LightOutlineVariant
 import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatCompactDateEs
 import com.example.util.formatRD
+import com.example.util.formatReceiptText
 import com.example.util.formatTime12h
 import com.example.viewmodel.AppointmentDetailItem
 
 @Composable
 fun ConfirmacionCitaScreen(
+    businessName: String,
     item: AppointmentDetailItem?,
     onViewInAgenda: () -> Unit,
     onGoHome: () -> Unit
 ) {
+    val context = LocalContext.current
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -89,7 +102,7 @@ fun ConfirmacionCitaScreen(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "El horario quedó reservado en la agenda de BELFOSA NAILS.",
+                text = "El horario quedó reservado en la agenda de $businessName.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -109,7 +122,12 @@ fun ConfirmacionCitaScreen(
                 modifier = Modifier.padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                androidx.compose.foundation.layout.Row(
+                Text(
+                    text = businessName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OnPendienteContainer
+                )
+                Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -118,7 +136,15 @@ fun ConfirmacionCitaScreen(
                         Text("Clienta", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(item?.client?.name ?: "Clienta", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                     }
-                    AppointmentStatusBadge(statusName = item?.appointment?.status ?: "CONFIRMADA")
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (item?.appointment?.isDemo == true) {
+                            DemoBadge("DEMOSTRACIÓN")
+                        }
+                        AppointmentStatusBadge(statusName = item?.appointment?.status ?: "CONFIRMADA")
+                    }
                 }
 
                 HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
@@ -141,6 +167,49 @@ fun ConfirmacionCitaScreen(
                 .padding(bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (item != null) {
+                OutlinedButton(
+                    onClick = {
+                        val status = runCatching { AppointmentStatus.valueOf(item.appointment.status).label }
+                            .getOrDefault("Confirmada")
+                        val payStatus = runCatching { PaymentStatus.valueOf(item.appointment.paymentStatus).label }
+                            .getOrDefault("Pendiente de cobro")
+                        val method = if (item.appointment.paymentStatus == PaymentStatus.PAGADO.name) {
+                            runCatching { PaymentMethod.valueOf(item.appointment.paymentMethod).label }.getOrNull()
+                        } else null
+                        val receipt = formatReceiptText(
+                            businessName = businessName,
+                            clientName = item.client?.name ?: "Clienta",
+                            clientPhone = item.client?.phone.orEmpty(),
+                            serviceName = item.service?.name ?: "Servicio",
+                            dateIso = item.appointment.dateIso,
+                            startHour = item.appointment.startHour,
+                            startMinute = item.appointment.startMinute,
+                            durationMinutes = item.appointment.durationMinutes,
+                            price = item.appointment.price,
+                            statusLabel = status,
+                            paymentStatusLabel = payStatus,
+                            paymentMethodLabel = method
+                        )
+                        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Comprobante — $businessName")
+                            putExtra(Intent.EXTRA_TEXT, receipt)
+                        }
+                        context.startActivity(Intent.createChooser(sendIntent, "Compartir comprobante"))
+                    },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, LightOutlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("confirm_share_receipt_button")
+                ) {
+                    Icon(Icons.Outlined.Share, contentDescription = null, tint = LightPrimary, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Compartir comprobante", style = MaterialTheme.typography.labelLarge, color = LightPrimary)
+                }
+            }
             Button(
                 onClick = onViewInAgenda,
                 shape = CircleShape,
@@ -169,7 +238,7 @@ fun ConfirmacionCitaScreen(
 
 @Composable
 private fun SummaryRow(label: String, value: String, highlight: Boolean = false) {
-    androidx.compose.foundation.layout.Row(
+    Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically

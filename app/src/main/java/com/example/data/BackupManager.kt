@@ -40,6 +40,8 @@ object BackupManager {
                         put("avatarUrl", c.avatarUrl)
                         put("baseVisitsCount", c.baseVisitsCount)
                         put("baseTotalSpent", c.baseTotalSpent)
+                        put("isArchived", c.isArchived)
+                        put("isDemo", c.isDemo)
                     })
                 }
             })
@@ -52,6 +54,7 @@ object BackupManager {
                         put("price", s.price)
                         put("isActive", s.isActive)
                         put("imageKey", s.imageKey)
+                        put("isDemo", s.isDemo)
                     })
                 }
             })
@@ -70,6 +73,7 @@ object BackupManager {
                         put("paymentStatus", a.paymentStatus)
                         put("paymentMethod", a.paymentMethod)
                         put("notes", a.notes)
+                        put("isDemo", a.isDemo)
                     })
                 }
             })
@@ -84,6 +88,7 @@ object BackupManager {
                         put("endMinute", b.endMinute)
                         put("reason", b.reason)
                         put("isFullDay", b.isFullDay)
+                        put("isDemo", b.isDemo)
                     })
                 }
             })
@@ -121,7 +126,9 @@ object BackupManager {
                 memberSince = obj.optString("memberSince", "dic 2026"),
                 avatarUrl = obj.optString("avatarUrl", ""),
                 baseVisitsCount = obj.optInt("baseVisitsCount", 0),
-                baseTotalSpent = obj.optInt("baseTotalSpent", 0)
+                baseTotalSpent = obj.optInt("baseTotalSpent", 0),
+                isArchived = obj.optBoolean("isArchived", obj.optBoolean("archived", false)),
+                isDemo = obj.optBoolean("isDemo", obj.optBoolean("is_demo", false))
             )
         }
 
@@ -134,10 +141,12 @@ object BackupManager {
                 durationMinutes = obj.optInt("durationMinutes", 60),
                 price = obj.optInt("price", 0),
                 isActive = obj.optBoolean("isActive", obj.optBoolean("active", true)),
-                imageKey = obj.optString("imageKey", "")
+                imageKey = obj.optString("imageKey", ""),
+                isDemo = obj.optBoolean("isDemo", obj.optBoolean("is_demo", false))
             )
         }
 
+        val fallbackDateIso = com.example.util.currentIsoDate()
         val apptsArr = root.optJSONArray("appointments") ?: JSONArray()
         val appointments = (0 until apptsArr.length()).mapNotNull { i ->
             val obj = apptsArr.optJSONObject(i) ?: return@mapNotNull null
@@ -148,7 +157,7 @@ object BackupManager {
                 id = obj.optLong("id", (i + 1).toLong()),
                 clientId = obj.optLong("clientId", 1L),
                 serviceId = obj.optLong("serviceId", 1L),
-                dateIso = obj.optString("dateIso", "2026-12-22"),
+                dateIso = obj.optString("dateIso", fallbackDateIso),
                 startHour = obj.optInt("startHour", 9),
                 startMinute = obj.optInt("startMinute", 0),
                 durationMinutes = obj.optInt("durationMinutes", 60),
@@ -159,7 +168,8 @@ object BackupManager {
                     ?: PaymentStatus.PENDIENTE.name,
                 paymentMethod = enumValues<PaymentMethod>().firstOrNull { it.name == rawPayMethod }?.name
                     ?: PaymentMethod.EFECTIVO.name,
-                notes = obj.optString("notes", "")
+                notes = obj.optString("notes", ""),
+                isDemo = obj.optBoolean("isDemo", obj.optBoolean("is_demo", false))
             )
         }
 
@@ -168,13 +178,14 @@ object BackupManager {
             val obj = blocksArr.optJSONObject(i) ?: return@mapNotNull null
             TimeBlockEntity(
                 id = obj.optLong("id", (i + 1).toLong()),
-                dateIso = obj.optString("dateIso", "2026-12-22"),
+                dateIso = obj.optString("dateIso", fallbackDateIso),
                 startHour = obj.optInt("startHour", 0),
                 startMinute = obj.optInt("startMinute", 0),
                 endHour = obj.optInt("endHour", 23),
                 endMinute = obj.optInt("endMinute", 59),
                 reason = obj.optString("reason", "Horario bloqueado"),
-                isFullDay = obj.optBoolean("isFullDay", obj.optBoolean("fullDay", false))
+                isFullDay = obj.optBoolean("isFullDay", obj.optBoolean("fullDay", false)),
+                isDemo = obj.optBoolean("isDemo", obj.optBoolean("is_demo", false))
             )
         }
 

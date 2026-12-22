@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -54,6 +55,7 @@ import com.example.data.FirestoreSyncRepository
 import com.example.data.NetworkMonitor
 import com.example.ui.components.BelfosaBottomNav
 import com.example.ui.components.BelfosaNavigationRail
+import com.example.ui.components.DemoDataCleanupDialog
 import com.example.ui.components.Routes
 import com.example.ui.screens.AgendaScreen
 import com.example.ui.screens.AuthScreen
@@ -72,6 +74,7 @@ import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.signOutGoogle
 import com.example.ui.theme.BelfosaNailsTheme
 import com.example.ui.theme.LightSurface
+import com.example.util.slugifyBusinessName
 import com.example.viewmodel.BelfosaViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
@@ -82,6 +85,10 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -108,12 +115,20 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BelfosaAuthGate(auth: FirebaseAuth = Firebase.auth) {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("salon_display_prefs", Context.MODE_PRIVATE)
+    }
+    val defaultAppName = remember(context) { context.getString(R.string.app_name) }
+    val cachedBusinessName = remember(prefs, defaultAppName) {
+        prefs.getString("last_business_name", null)?.takeIf { it.isNotBlank() } ?: defaultAppName
+    }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     var showSplash by rememberSaveable { mutableStateOf(true) }
 
     if (showSplash) {
         SplashScreen(
-            businessName = "BELFOSA NAILS",
+            businessName = cachedBusinessName,
             onFinished = { showSplash = false }
         )
         return
@@ -157,6 +172,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
+    var showDemoCleanupDialog by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -195,6 +211,16 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
         if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             vm.clearSnackbar()
+        }
+    }
+
+    LaunchedEffect(uiState.settings.businessName) {
+        val clean = uiState.settings.businessName.trim()
+        if (clean.isNotEmpty()) {
+            context.getSharedPreferences("salon_display_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("last_business_name", clean)
+                .apply()
         }
     }
 
@@ -255,6 +281,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                 if (showNavigation && useRail) {
                     BelfosaNavigationRail(
                         currentRoute = currentRoute,
+                        businessName = uiState.settings.businessName,
                         onNavigate = ::navigateTopLevel
                     )
                 }
@@ -278,7 +305,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                     onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
                                     onOpenAgenda = { navigateTopLevel(Routes.AGENDA) },
                                     onOpenSettings = { navController.navigate(Routes.CONFIGURACION) },
-                                    onSyncClick = { vm.syncNow() }
+                                    onSyncClick = { vm.syncNow() },
+                                    onCleanupDemoClick = { showDemoCleanupDialog = true }
                                 )
                             }
                         }
@@ -314,7 +342,10 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         ClientasScreen(
                             uiState = uiState,
                             onOpenClient = { id -> navController.navigate(Routes.detalleClienta(id)) },
-                            onAddClient = { name, phone, notes -> vm.addClient(name, phone, notes) }
+                            onAddClient = { name, phone, notes -> vm.addClient(name, phone, notes) },
+                            onUpdateClient = { client -> vm.updateClient(client) },
+                            onDeleteOrArchiveClient = { client -> vm.deleteOrArchiveClient(client) },
+                            onRestoreClient = { client -> vm.restoreClient(client) }
                         )
                     }
                 }
@@ -325,12 +356,18 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                 ) { entry ->
                     val clientId = entry.arguments?.getLong("clientId") ?: 0L
                     val info = remember(uiState.clients, uiState.appointments, uiState.services, clientId) {
-                        uiState.clientsWithStats().firstOrNull { it.client.id == clientId }
+                        uiState.clientsWithStats(includeArchived = true).firstOrNull { it.client.id == clientId }
                     }
                     DetalleClientaScreen(
                         clientInfo = info,
                         onBack = { navController.popBackStack() },
-                        onUpdateClient = vm::updateClient,
+                        onUpdateClient = { client -> vm.updateClient(client) },
+                        onDeleteOrArchiveClient = { client, onDeletedPermanently ->
+                            vm.deleteOrArchiveClient(client) { archived ->
+                                if (!archived) onDeletedPermanently()
+                            }
+                        },
+                        onRestoreClient = { client -> vm.restoreClient(client) },
                         onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
                         onBookNewAppointment = { cid ->
                             navController.navigate(Routes.nuevaCita(clientId = cid, date = uiState.selectedDateIso))
@@ -347,12 +384,14 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         uiState.detailedAppointments().firstOrNull { it.appointment.id == apptId }
                     }
                     DetalleCitaScreen(
+                        businessName = uiState.settings.businessName,
                         item = item,
                         onBack = { navController.popBackStack() },
                         onEdit = { editId -> navController.navigate(Routes.nuevaCita(editId = editId)) },
                         onOpenClient = { cid -> navController.navigate(Routes.detalleClienta(cid)) },
                         onUpdateStatus = vm::updateAppointmentStatus,
-                        onRegisterPayment = vm::registerPayment
+                        onRegisterPayment = vm::registerPayment,
+                        onDeleteDemoAppointment = vm::deleteDemoAppointment
                     )
                 }
 
@@ -376,7 +415,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         onAddQuickClient = { name, phone, notes, onCreated ->
                             vm.addClient(name, phone, notes, onCreated)
                         },
-                        onConfirmBooking = { existingId, clientId, serviceId, dateIso, hour, minute, duration, price, notes ->
+                        onConfirmBooking = { existingId, clientId, serviceId, dateIso, hour, minute, duration, price, notes, allowOutsideHoursOverride ->
                             vm.saveAppointment(
                                 existingId = existingId,
                                 clientId = clientId,
@@ -386,7 +425,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                 minute = minute,
                                 durationMinutes = duration,
                                 price = price,
-                                notes = notes
+                                notes = notes,
+                                allowOutsideHoursOverride = allowOutsideHoursOverride
                             ) { savedId ->
                                 navController.navigate(Routes.confirmacion(savedId)) {
                                     popUpTo(Routes.INICIO) { saveState = true }
@@ -406,6 +446,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         uiState.detailedAppointments().firstOrNull { it.appointment.id == apptId }
                     }
                     ConfirmacionCitaScreen(
+                        businessName = uiState.settings.businessName,
                         item = item,
                         onViewInAgenda = {
                             navController.navigate(Routes.AGENDA) {
@@ -426,7 +467,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                     Box(modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
                         ServiciosScreen(
                             uiState = uiState,
-                            onSaveService = vm::saveService
+                            onSaveService = vm::saveService,
+                            onDeleteService = vm::deleteOrDeactivateService
                         )
                     }
                 }
@@ -439,7 +481,9 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                             onOpenCalendarBlocks = { navController.navigate(Routes.CALENDARIO) },
                             onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
                             onLockApp = { vm.lockSalon() },
-                            onSyncNow = { vm.syncNow() }
+                            onSyncNow = { vm.syncNow() },
+                            onCleanupDemoClick = { showDemoCleanupDialog = true },
+                            onOpenAgenda = { navigateTopLevel(Routes.AGENDA) }
                         )
                     }
                 }
@@ -450,14 +494,21 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         syncState = uiState.syncState,
                         pendingChangesCount = uiState.pendingChangesCount,
                         userEmail = uiState.userEmail,
+                        demoSummary = uiState.demoSummary,
+                        realSummary = uiState.realSummary,
                         onSaveSettings = vm::saveSettings,
+                        onUpdateBusinessName = { newName, onResult ->
+                            vm.updateBusinessName(newName, onResult)
+                        },
                         onSyncNow = { vm.syncNow() },
                         onExportBackup = {
-                            exportLauncher.launch("belfosa-nails-respaldo.json")
+                            val slug = slugifyBusinessName(uiState.settings.businessName)
+                            exportLauncher.launch("$slug-respaldo.json")
                         },
                         onImportBackup = {
                             importLauncher.launch(arrayOf("application/json", "text/plain"))
                         },
+                        onCleanupDemoClick = { showDemoCleanupDialog = true },
                         onSignOut = {
                             scope.launch {
                                 withContext(NonCancellable) {
@@ -473,5 +524,27 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                 }
             }
         }
+    }
+
+    if (showDemoCleanupDialog) {
+        DemoDataCleanupDialog(
+            demoSummary = uiState.demoSummary,
+            realSummary = uiState.realSummary,
+            onDismiss = { showDemoCleanupDialog = false },
+            onConfirm = {
+                showDemoCleanupDialog = false
+                vm.clearAllDemoData(
+                    onBackupJson = { json ->
+                        runCatching {
+                            val dir = File(context.filesDir, "backups").apply { mkdirs() }
+                            val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+                            val file = File(dir, "backup_pre_cleanup_$stamp.json")
+                            file.writeText(json, Charsets.UTF_8)
+                            file.name
+                        }.getOrNull()
+                    }
+                )
+            }
+        )
     }
 }

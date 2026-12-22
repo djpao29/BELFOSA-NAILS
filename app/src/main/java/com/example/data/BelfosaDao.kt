@@ -12,11 +12,14 @@ import kotlinx.coroutines.flow.Flow
 interface BelfosaDao {
 
     // Clients
-    @Query("SELECT * FROM clients ORDER BY name ASC")
+    @Query("SELECT * FROM clients ORDER BY isArchived ASC, name ASC")
     fun observeClients(): Flow<List<ClientEntity>>
 
     @Query("SELECT * FROM clients ORDER BY id ASC")
     suspend fun getAllClients(): List<ClientEntity>
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE clientId = :clientId")
+    suspend fun countAppointmentsForClient(clientId: Long): Int
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertClient(client: ClientEntity): Long
@@ -97,6 +100,42 @@ interface BelfosaDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSettings(settings: SalonSettingsEntity)
 
+    @Query("SELECT COUNT(*) FROM appointments WHERE serviceId = :serviceId")
+    suspend fun countAppointmentsForService(serviceId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE clientId = :clientId AND is_demo = 0")
+    suspend fun countRealAppointmentsForClient(clientId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM appointments WHERE serviceId = :serviceId AND is_demo = 0")
+    suspend fun countRealAppointmentsForService(serviceId: Long): Int
+
+    @Query("DELETE FROM appointments WHERE clientId = :clientId AND is_demo = 1")
+    suspend fun deleteDemoAppointmentsForClient(clientId: Long)
+
+    @Query("DELETE FROM appointments WHERE serviceId = :serviceId AND is_demo = 1")
+    suspend fun deleteDemoAppointmentsForService(serviceId: Long)
+
+    @Query("DELETE FROM appointments WHERE is_demo = 1")
+    suspend fun deleteAllDemoAppointments()
+
+    @Query("DELETE FROM time_blocks WHERE is_demo = 1")
+    suspend fun deleteAllDemoTimeBlocks()
+
+    @Query("DELETE FROM clients WHERE is_demo = 1 AND id NOT IN (SELECT clientId FROM appointments)")
+    suspend fun deleteUnreferencedDemoClients()
+
+    @Query("DELETE FROM services WHERE is_demo = 1 AND id NOT IN (SELECT serviceId FROM appointments)")
+    suspend fun deleteUnreferencedDemoServices()
+
+    @Query("SELECT COUNT(*) FROM clients")
+    suspend fun countClients(): Int
+
     @Query("SELECT COUNT(*) FROM services")
     suspend fun countServices(): Int
+
+    @Query("SELECT COUNT(*) FROM appointments")
+    suspend fun countAppointments(): Int
+
+    @Query("SELECT COUNT(*) FROM time_blocks")
+    suspend fun countTimeBlocks(): Int
 }

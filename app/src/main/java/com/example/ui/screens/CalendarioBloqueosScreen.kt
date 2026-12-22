@@ -90,7 +90,7 @@ fun CalendarioBloqueosScreen(
 
     var startTimeText by rememberSaveable { mutableStateOf("13:00") }
     var endTimeText by rememberSaveable { mutableStateOf("14:00") }
-    var reason by rememberSaveable { mutableStateOf("Almuerzo del equipo") }
+    var reason by rememberSaveable { mutableStateOf("") }
     var isFullDay by rememberSaveable { mutableStateOf(false) }
 
     val cells = remember(displayYear, displayMonth) { monthGridCells(displayYear, displayMonth) }
@@ -352,6 +352,7 @@ fun CalendarioBloqueosScreen(
                             OutlinedTextField(
                                 value = reason,
                                 onValueChange = { reason = it },
+                                placeholder = { Text("Ej. Almuerzo, capacitación o feriado") },
                                 singleLine = true,
                                 shape = RoundedCornerShape(10.dp),
                                 colors = OutlinedTextFieldDefaults.colors(

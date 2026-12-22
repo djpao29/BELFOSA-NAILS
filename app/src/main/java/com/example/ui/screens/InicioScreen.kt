@@ -46,6 +46,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.ui.components.AppointmentStatusBadge
+import com.example.ui.components.DemoBadge
+import com.example.ui.components.DemoDataBanner
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.Disponible
@@ -72,11 +74,15 @@ fun InicioScreen(
     onOpenAgenda: () -> Unit,
     onOpenSettings: () -> Unit,
     onSyncClick: () -> Unit = {},
+    onCleanupDemoClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val today = uiState.selectedDateIso
     val todayAppointments = remember(uiState.appointments, uiState.clients, uiState.services, today) {
-        uiState.appointmentsForDate(today)
+        uiState.realAppointmentsForDate(today)
+    }
+    val todayDemoAppointments = remember(uiState.appointments, uiState.clients, uiState.services, today) {
+        uiState.appointmentsForDate(today).filter { it.appointment.isDemo }
     }
     val nextAppointment = remember(todayAppointments) {
         todayAppointments.firstOrNull { it.appointment.status != AppointmentStatus.COMPLETADA.name }
@@ -129,9 +135,12 @@ fun InicioScreen(
                         )
                     }
                     Text(
-                        text = "¡Hola, Belfosa!",
+                        text = uiState.settings.businessName,
                         style = MaterialTheme.typography.displayMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("home_business_name_title")
                     )
                 }
                 IconButton(
@@ -153,6 +162,17 @@ fun InicioScreen(
                         )
                     }
                 }
+            }
+        }
+
+        // Demo banner (only visible while demo records exist)
+        if (uiState.hasDemoData) {
+            item {
+                DemoDataBanner(
+                    demoSummary = uiState.demoSummary,
+                    onCleanupClick = onCleanupDemoClick,
+                    modifier = Modifier.widthIn(max = 760.dp)
+                )
             }
         }
 
@@ -293,13 +313,34 @@ fun InicioScreen(
             item {
                 EmptyStateCard(
                     icon = Icons.Outlined.EventAvailable,
-                    title = "Sin citas para este día",
-                    subtitle = "Toca \"Nueva cita\" para agendar una reserva.",
+                    title = "No tienes citas programadas",
+                    subtitle = "Tu agenda real para hoy está libre. Agenda tu primera cita cuando estés lista.",
+                    actionLabel = "Agendar cita",
+                    onAction = onNewAppointment,
+                    actionTestTag = "home_empty_book_button",
                     modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
         } else {
             items(todayAppointments, key = { it.appointment.id }) { item ->
+                DashboardAppointmentRow(
+                    item = item,
+                    onClick = { onOpenAppointment(item.appointment.id) },
+                    modifier = Modifier.widthIn(max = 760.dp)
+                )
+            }
+        }
+
+        if (todayDemoAppointments.isNotEmpty()) {
+            item {
+                Text(
+                    text = "Ejemplo de demostración",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = OnPendienteContainer,
+                    modifier = Modifier.widthIn(max = 760.dp).fillMaxWidth()
+                )
+            }
+            items(todayDemoAppointments, key = { "demo_${it.appointment.id}" }) { item ->
                 DashboardAppointmentRow(
                     item = item,
                     onClick = { onOpenAppointment(item.appointment.id) },
@@ -474,14 +515,23 @@ private fun DashboardAppointmentRow(
                         )
                     }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = item.client?.name ?: "Clienta",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = item.client?.name ?: "Clienta",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (item.appointment.isDemo) {
+                            DemoBadge(label = "DEMO")
+                        }
+                    }
                     Text(
                         text = item.service?.name ?: "Servicio",
                         style = MaterialTheme.typography.bodyMedium,

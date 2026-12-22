@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.EventAvailable
 import androidx.compose.material.icons.outlined.EventBusy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.ui.components.AppointmentStatusBadge
+import com.example.ui.components.DemoBadge
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.DoradoSuave
@@ -117,6 +119,11 @@ fun AgendaScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column {
+                    Text(
+                        text = uiState.settings.businessName.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnPendienteContainer
+                    )
                     Text(
                         text = "Agenda",
                         style = MaterialTheme.typography.headlineLarge,
@@ -337,6 +344,41 @@ fun AgendaScreen(
                 }
             }
 
+            // Empty real appointments note on working days
+            val realDayAppts = uiState.realAppointmentsForDate(selectedDate)
+            val isWorkDay = uiState.isWorkingDay(selectedDate) && uiState.isFullDayBlocked(selectedDate) == null
+            if (isWorkDay && realDayAppts.isEmpty()) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = LightSurfaceContainerLow,
+                        border = BorderStroke(1.dp, LightOutlineVariant),
+                        modifier = Modifier
+                            .widthIn(max = 600.dp)
+                            .fillMaxWidth()
+                            .testTag("agenda_empty_real_day_note")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.EventAvailable,
+                                contentDescription = null,
+                                tint = Disponible,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "No tienes citas programadas para este día. Elige un horario libre para agendar.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             // Timeline items
             items(timeline) { slot ->
                 TimelineRow(
@@ -379,17 +421,20 @@ fun AgendaScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
+                            val realCount = dayAppts.count { !it.appointment.isDemo }
+                            val demoCount = dayAppts.count { it.appointment.isDemo }
                             Text(
                                 text = when {
                                     fullBlock != null -> fullBlock.reason
                                     !isWork -> "No laboral"
-                                    dayAppts.isEmpty() -> "Libre"
-                                    else -> "${dayAppts.size} cita${if (dayAppts.size == 1) "" else "s"}"
+                                    realCount == 0 && demoCount > 0 -> "Libre · ejemplo"
+                                    realCount == 0 -> "Libre"
+                                    else -> "$realCount cita${if (realCount == 1) "" else "s"}"
                                 },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = when {
                                     fullBlock != null || !isWork -> OnFueraHorario
-                                    dayAppts.isEmpty() -> Disponible
+                                    realCount == 0 -> Disponible
                                     else -> LightPrimary
                                 }
                             )
@@ -402,7 +447,7 @@ fun AgendaScreen(
                                     .background(LightSurfaceContainerLow)
                                     .clickable { onOpenAppointment(appt.appointment.id) }
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(
@@ -413,6 +458,9 @@ fun AgendaScreen(
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
+                                if (appt.appointment.isDemo) {
+                                    DemoBadge("DEMO")
+                                }
                                 AppointmentStatusBadge(statusName = appt.appointment.status)
                             }
                         }
@@ -596,10 +644,18 @@ private fun TimelineRow(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
-                            AppointmentStatusBadge(
-                                statusName = appt.status,
-                                useOccupiedStyle = true
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (appt.isDemo) {
+                                    DemoBadge("DEMO")
+                                }
+                                AppointmentStatusBadge(
+                                    statusName = appt.status,
+                                    useOccupiedStyle = true
+                                )
+                            }
                         }
                         Text(
                             text = slot.item.service?.name ?: "Servicio",

@@ -1,5 +1,6 @@
 package com.example.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
@@ -30,7 +31,9 @@ data class ClientEntity(
     val memberSince: String = "dic 2026",
     val avatarUrl: String = "",
     val baseVisitsCount: Int = 0,
-    val baseTotalSpent: Int = 0
+    val baseTotalSpent: Int = 0,
+    @ColumnInfo(defaultValue = "0") val isArchived: Boolean = false,
+    @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false
 )
 
 @Entity(tableName = "services")
@@ -40,7 +43,8 @@ data class ServiceEntity(
     val durationMinutes: Int,
     val price: Int,
     val isActive: Boolean = true,
-    val imageKey: String = ""
+    val imageKey: String = "",
+    @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false
 )
 
 @Entity(tableName = "appointments")
@@ -56,7 +60,8 @@ data class AppointmentEntity(
     val status: String = AppointmentStatus.CONFIRMADA.name,
     val paymentStatus: String = PaymentStatus.PENDIENTE.name,
     val paymentMethod: String = PaymentMethod.EFECTIVO.name,
-    val notes: String = ""
+    val notes: String = "",
+    @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false
 )
 
 @Entity(tableName = "time_blocks")
@@ -68,7 +73,8 @@ data class TimeBlockEntity(
     val endHour: Int,
     val endMinute: Int,
     val reason: String,
-    val isFullDay: Boolean = false
+    val isFullDay: Boolean = false,
+    @ColumnInfo(name = "is_demo", defaultValue = "0") val isDemo: Boolean = false
 )
 
 @Entity(tableName = "salon_settings")
@@ -88,5 +94,5 @@ data class SalonSettingsEntity(
     val bufferMinutes: Int = 15,
     val workingDaysCsv: String = "1,2,3,4,5,6",
     val notificationsEnabled: Boolean = true,
-    val lastBackupLabel: String = "Hoy, 08:00 a. m."
+    val lastBackupLabel: String = "Sin respaldos aún"
 )
