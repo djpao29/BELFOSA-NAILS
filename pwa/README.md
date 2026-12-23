@@ -4,19 +4,27 @@ Esta carpeta contiene los artefactos base listos para desplegar **BELFOSA NAILS*
 
 ## Archivos incluidos
 
-- `index.html` — Shell instalable con detección automática de plataforma (`beforeinstallprompt` en Android, guía guiada para Safari en iPhone, detección de modo `standalone`, `safe-area-inset-*`).
+- `index.html` — Contenedor de la app: metadatos, iconos y pantallas de inicio.
+- `src/` — Programa en TypeScript y Preact. `entorno.ts` decide desde qué direcciones se puede entrar; `firebase.ts` conecta con el mismo proyecto que Android; `sesion.ts` entra y sale.
+- `test/` — Pruebas (`npm test`). `build.mjs` las ejecuta siempre antes de publicar.
 - `manifest.webmanifest` / `manifest.json` — Nombre, modo `standalone`, paleta (`#76565D` / `#FFFCFA`), rutas relativas compatibles con GitHub Pages, iconos `192/512/maskable` y accesos directos de Android.
 - `icons/apple-touch-icon-180.png` — Icono opaco `180×180` PNG24 (fondo `#795058`) para la pantalla de inicio de iPhone/iPad.
 - `splash/` — 5 pantallas de inicio (`apple-touch-startup-image`) sobre `#FFFCFA` para los tamaños portrait más comunes de iPhone (`1290×2796`, `1179×2556`, `1170×2532`, `1125×2436`, `750×1334`).
-- `sw.js` — Service Worker con caché del App Shell (incluye el icono de iOS), navegación resiliente sin conexión, listener de `Background Sync` (`belfosa-sync-queue`) para Chrome/Android y soporte para `Push Notifications`.
-- `src/db/indexedDb.ts` — Esquema tipado en **IndexedDB** (`clients`, `services`, `appointments`, `timeBlocks`, `settings`, `syncQueue`) espejo de la base de datos Room de Android, `requestPersistentStorage()` y respaldo/restauración JSON compatible con Android.
-- `src/services/syncAdapter.ts` — Interfaz `BackendSyncAdapter` preparada para conectar un backend real con sincronización automática al recuperar conexión (`online`, `visibilitychange`, `pagehide`).
-- `src/services/firestoreSyncAdapter.ts` — Configuración compartida con el proyecto Firebase (`gen-lang-client-0387472016`) y la base de datos Firestore aislada por usuario (`/users/{userId}/...`).
-- `src/services/authAdapter.ts` — Contrato de autenticación multiplataforma (Google Sign-In + correo/contraseña y recuperación tras activarlo manualmente en Firebase Console).
+- `sw.js` — Service Worker que permite abrir la app sin conexión.
+
+El diseño y sus etapas están en [`docs/egm/pwa-funcional.md`](../docs/egm/pwa-funcional.md). Ahora mismo la app entra con Google y comprueba que llega a los datos (etapa 0).
+
+## Probar en local
+
+Con Node 24 y Java:
+
+1. `npm ci`
+2. `npx firebase-tools@16.0.1 emulators:start --project demo-belfosa --only auth,firestore` desde la raíz del repositorio.
+3. `EMULADOR=1 node build.mjs` y servir `dist/` en `http://localhost`. Nunca se publica una versión compilada así.
 
 ## Despliegue
 
-`node build.mjs` genera `dist/` (Node 20.11+, sin dependencias que instalar). `BASE_PATH` es la única diferencia entre plataformas.
+`npm ci && node build.mjs` genera `dist/`. Netlify y Cloudflare instalan las dependencias por su cuenta al ver `package-lock.json`; la versión de Node sale de `.node-version`. `BASE_PATH` es la única diferencia entre plataformas.
 
 | | Netlify | GitHub Pages | Cloudflare Pages |
 | --- | --- | --- | --- |
@@ -32,13 +40,13 @@ Esta carpeta contiene los artefactos base listos para desplegar **BELFOSA NAILS*
 - **GitHub Pages:** *Settings → Pages → Source → GitHub Actions* (una sola vez).
 - **Cloudflare Pages:** *Workers & Pages → Create → Pages → Connect to Git*, con *Framework preset: None* y los valores de la tabla.
 
-No hay variables de entorno secretas: la PWA todavía no se conecta a ningún backend. Al conectar Firebase Auth habrá que añadir los tres dominios en *Authentication → Settings → Authorized domains*.
+No hay variables secretas: la configuración web de Firebase está en `src/firebase.ts` e identifica el proyecto, no da acceso. Cada dirección desde la que se entra debe figurar en `src/entorno.ts` y en *Firebase → Authentication → Settings → Authorized domains*. GitHub Pages queda fuera a propósito: su dominio comparte almacenamiento con otros proyectos, así que solo enlaza a la dirección principal.
 
 ## Autenticación y persistencia por cuenta
 
 - **Google Sign-In** está provisionado y activo en la app Android, con sesión persistente y aislamiento por usuario tanto en **Firestore** (`/users/{userId}/...`) como en **Room SQLite** (un archivo de base local separado por cuenta).
-- **Correo y contraseña (registro + recuperación):** este entorno no provisiona el proveedor *Email/Password* automáticamente. Para activarlo manualmente en tu proyecto **`gen-lang-client-0387472016`**, abre **Firebase Console → Authentication → Sign-in method → Email/Password → Habilitar**.
-- **PWA en iPhone, Android y escritorio:** las reglas de seguridad de `firestore.rules` ya protegen los datos de cualquier usuario autenticado (Google o correo). En Safari iOS standalone usa `signInWithRedirect` para Google y `browserLocalPersistence` para mantener la sesión tras cerrar la app o reiniciar el dispositivo.
+- La PWA usa `signInWithPopup`. La redirección exige que la página de ayuda de Firebase esté en el mismo dominio que la app.
+- Al cerrar sesión se borra la copia local de los datos.
 
 ## Importante: instalación en iPhone (Safari)
 
@@ -52,9 +60,7 @@ No hay variables de entorno secretas: la PWA todavía no se conecta a ningún ba
 
 ### Limitaciones conocidas de Safari en iOS
 
-- No existe el evento `beforeinstallprompt` en iOS, por lo que `index.html` muestra automáticamente una guía visual para instalar desde **Compartir**.
-- Las notificaciones **Push** en iOS requieren **iOS 16.4+** y solo funcionan después de añadir la PWA a la pantalla de inicio (y requieren conectar un backend Web Push real).
-- **Background Sync API** no está disponible en Safari; la sincronización debe dispararse cuando el evento `online` se activa o al reabrir la aplicación.
+- No existe el evento `beforeinstallprompt` en iOS, por lo que la pantalla de acceso incluye una guía para instalar desde **Compartir**.
 
 ## Identidad visual aprobada
 

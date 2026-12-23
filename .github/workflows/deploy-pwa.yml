@@ -23,7 +23,10 @@ jobs:
         working-directory: pwa
     steps:
       - uses: actions/checkout@v7
-      # Sin paso de instalación: la PWA no tiene dependencias y el runner ya incluye Node.
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: pwa/.node-version
+      - run: npm ci
       - name: Compilar
         run: node build.mjs
         env:
