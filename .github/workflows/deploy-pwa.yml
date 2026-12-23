@@ -1,0 +1,48 @@
+name: Desplegar PWA en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["pwa/**", ".github/workflows/deploy-pwa.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: pwa
+    steps:
+      - uses: actions/checkout@v7
+      # Sin paso de instalación: la PWA no tiene dependencias y el runner ya incluye Node.
+      - name: Compilar
+        run: node build.mjs
+        env:
+          BASE_PATH: /BELFOSA-NAILS/
+      # GitHub Pages no tiene redirecciones: 404.html abre la app en las rutas internas.
+      - run: cp dist/index.html dist/404.html
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: pwa/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

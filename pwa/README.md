@@ -14,6 +14,26 @@ Esta carpeta contiene los artefactos base listos para desplegar **BELFOSA NAILS*
 - `src/services/firestoreSyncAdapter.ts` — Configuración compartida con el proyecto Firebase (`gen-lang-client-0387472016`) y la base de datos Firestore aislada por usuario (`/users/{userId}/...`).
 - `src/services/authAdapter.ts` — Contrato de autenticación multiplataforma (Google Sign-In + correo/contraseña y recuperación tras activarlo manualmente en Firebase Console).
 
+## Despliegue
+
+`node build.mjs` genera `dist/` (Node 20.11+, sin dependencias que instalar). `BASE_PATH` es la única diferencia entre plataformas.
+
+| | Netlify | GitHub Pages | Cloudflare Pages |
+| --- | --- | --- | --- |
+| Configuración | `/netlify.toml` | `/.github/workflows/deploy-pwa.yml` | Panel de Cloudflare |
+| Rama | `main` | `main` | `main` |
+| Directorio raíz | `pwa` | `pwa` | `pwa` |
+| Comando | `node build.mjs` | `node build.mjs` | `node build.mjs` |
+| Salida | `dist` | `dist` | `dist` |
+| `BASE_PATH` | sin definir (`/`) | `/BELFOSA-NAILS/` | sin definir (`/`) |
+| Rutas internas | redirección en `netlify.toml` | `404.html` | automático (no añadir `404.html`) |
+
+- **Netlify:** *Add new project → Import from GitHub* → elegir el repositorio. El resto se lee de `netlify.toml`.
+- **GitHub Pages:** *Settings → Pages → Source → GitHub Actions* (una sola vez).
+- **Cloudflare Pages:** *Workers & Pages → Create → Pages → Connect to Git*, con *Framework preset: None* y los valores de la tabla.
+
+No hay variables de entorno secretas: la PWA todavía no se conecta a ningún backend. Al conectar Firebase Auth habrá que añadir los tres dominios en *Authentication → Settings → Authorized domains*.
+
 ## Autenticación y persistencia por cuenta
 
 - **Google Sign-In** está provisionado y activo en la app Android, con sesión persistente y aislamiento por usuario tanto en **Firestore** (`/users/{userId}/...`) como en **Room SQLite** (un archivo de base local separado por cuenta).
