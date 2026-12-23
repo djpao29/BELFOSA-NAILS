@@ -409,3 +409,8 @@ Las pruebas del emulador (`npm run test:emulator` en `pwa/`, que llama a `fireba
 Servicios, bloqueos y configuración; Inicio e Ingresos; trabajo sin conexión; copias JSON; notificaciones.
 
 *Redactado con EGM*
+
+## Registro de la etapa 0
+
+- 2026-12-22: probada en Chrome con los emuladores de Firebase (entrar, leer ajustes, abrir sin conexión y salir). App web y dominios registrados en Firebase; la rama `pruebas` se publica en Netlify.
+- Pendiente: entrar desde un iPhone y un Android reales con una cuenta de prueba.
