@@ -209,7 +209,7 @@
     <p>Base Progressive Web App optimizada para instalarse en Android (Chrome) e iPhone (Safari), con icono propio, pantalla de inicio y modo independiente.</p>
     <div class="badge" id="status-badge">Verificando estado...</div>
 
-    <section class="ios-guide" id="ios-guide" aria-label="Instrucciones para instalar en iPhone">
+    <section class="ios-guide" id="ios-guide" aria-label="Instrucciones para instalar">
       <div class="ios-guide-title" id="ios-guide-title">Instalar en tu iPhone (Safari)</div>
       <ol class="ios-steps" id="ios-guide-steps">
         <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha <strong>↑</strong>) en la barra inferior de Safari.</li>
@@ -286,6 +286,19 @@
       }
     }
 
+    // Sin beforeinstallprompt (WhatsApp, Instagram, Firefox, ya instalada...) no hay botón: explicar la vía manual.
+    function showManualGuide() {
+      if (isIos || isStandalone || deferredPrompt) return;
+      iosGuideTitle.textContent = "Cómo instalar la app";
+      iosGuideSteps.innerHTML =
+        '<li>Si abriste el enlace desde WhatsApp, Instagram o Facebook, ábrelo en <strong>Chrome</strong>.</li>' +
+        '<li>Toca el menú <strong>⋮</strong> de Chrome, arriba a la derecha.</li>' +
+        '<li>Elige <strong>Instalar aplicación</strong> o <strong>Añadir a pantalla de inicio</strong>.</li>';
+      document.getElementById("ios-guide-footnote").textContent =
+        "Si ya la instalaste, ábrela desde el icono Belfosa Nails de tu dispositivo.";
+      iosGuide.classList.add("visible");
+    }
+
     let swActive = true;
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("./sw.js")
@@ -302,6 +315,7 @@
     }
 
     updateInstallGuidance();
+    setTimeout(showManualGuide, 3000);
 
     const storageStatusEl = document.getElementById("storage-status");
     async function ensurePersistentStorage() {
@@ -332,6 +346,7 @@
     window.addEventListener("beforeinstallprompt", (e) => {
       e.preventDefault();
       deferredPrompt = e;
+      if (!isIos) iosGuide.classList.remove("visible");
       if (!isStandalone) {
         installBtn.classList.add("visible");
       }
@@ -348,9 +363,10 @@
     installBtn.addEventListener("click", async () => {
       if (!deferredPrompt) return;
       deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
+      const { outcome } = await deferredPrompt.userChoice;
       deferredPrompt = null;
       installBtn.classList.remove("visible");
+      if (outcome === "dismissed") showManualGuide();
     });
   </script>
 </body>
