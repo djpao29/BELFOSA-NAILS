@@ -53,6 +53,7 @@ import com.example.data.BelfosaDatabase
 import com.example.data.BelfosaRepository
 import com.example.data.FirestoreSyncRepository
 import com.example.data.NetworkMonitor
+import com.example.data.ThemePreferences
 import com.example.ui.components.BelfosaBottomNav
 import com.example.ui.components.BelfosaNavigationRail
 import com.example.ui.components.DemoDataCleanupDialog
@@ -106,15 +107,29 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            BelfosaNailsTheme {
-                BelfosaAuthGate()
+            val context = LocalContext.current
+            val themePrefs = remember(context) { ThemePreferences(context.applicationContext) }
+            val isDarkTheme by themePrefs.isDarkTheme.collectAsStateWithLifecycle(initialValue = false)
+            val appScope = rememberCoroutineScope()
+            val setDarkTheme: (Boolean) -> Unit = { enabled ->
+                appScope.launch { themePrefs.setDarkTheme(enabled) }
+            }
+            BelfosaNailsTheme(darkTheme = isDarkTheme) {
+                BelfosaAuthGate(
+                    isDarkTheme = isDarkTheme,
+                    onSetDarkTheme = setDarkTheme
+                )
             }
         }
     }
 }
 
 @Composable
-private fun BelfosaAuthGate(auth: FirebaseAuth = Firebase.auth) {
+private fun BelfosaAuthGate(
+    isDarkTheme: Boolean,
+    onSetDarkTheme: (Boolean) -> Unit,
+    auth: FirebaseAuth = Firebase.auth
+) {
     val context = LocalContext.current
     val prefs = remember(context) {
         context.getSharedPreferences("salon_display_prefs", Context.MODE_PRIVATE)
@@ -161,12 +176,20 @@ private fun BelfosaAuthGate(auth: FirebaseAuth = Firebase.auth) {
                 }
             }
         )
-        BelfosaAppRoot(vm = vm)
+        BelfosaAppRoot(
+            vm = vm,
+            isDarkTheme = isDarkTheme,
+            onSetDarkTheme = onSetDarkTheme
+        )
     }
 }
 
 @Composable
-private fun BelfosaAppRoot(vm: BelfosaViewModel) {
+private fun BelfosaAppRoot(
+    vm: BelfosaViewModel,
+    isDarkTheme: Boolean,
+    onSetDarkTheme: (Boolean) -> Unit
+) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -306,7 +329,10 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                     onOpenAgenda = { navigateTopLevel(Routes.AGENDA) },
                                     onOpenSettings = { navController.navigate(Routes.CONFIGURACION) },
                                     onSyncClick = { vm.syncNow() },
-                                    onCleanupDemoClick = { showDemoCleanupDialog = true }
+                                    onCleanupDemoClick = { showDemoCleanupDialog = true },
+                                    onShowMessage = vm::showMessage,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = { onSetDarkTheme(!isDarkTheme) }
                                 )
                             }
                         }
@@ -320,7 +346,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                             onReserveSlot = { dateIso, hour, minute ->
                                 navController.navigate(Routes.nuevaCita(date = dateIso, hour = hour, minute = minute))
                             },
-                            onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) }
+                            onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
+                            onShowMessage = vm::showMessage
                         )
                     }
                 }
@@ -371,7 +398,9 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         onOpenAppointment = { id -> navController.navigate(Routes.detalleCita(id)) },
                         onBookNewAppointment = { cid ->
                             navController.navigate(Routes.nuevaCita(clientId = cid, date = uiState.selectedDateIso))
-                        }
+                        },
+                        businessName = uiState.settings.businessName,
+                        onShowMessage = vm::showMessage
                     )
                 }
 
@@ -391,7 +420,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         onOpenClient = { cid -> navController.navigate(Routes.detalleClienta(cid)) },
                         onUpdateStatus = vm::updateAppointmentStatus,
                         onRegisterPayment = vm::registerPayment,
-                        onDeleteDemoAppointment = vm::deleteDemoAppointment
+                        onDeleteDemoAppointment = vm::deleteDemoAppointment,
+                        onShowMessage = vm::showMessage
                     )
                 }
 
@@ -415,7 +445,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                         onAddQuickClient = { name, phone, notes, onCreated ->
                             vm.addClient(name, phone, notes, onCreated)
                         },
-                        onConfirmBooking = { existingId, clientId, serviceId, dateIso, hour, minute, duration, price, notes, allowOutsideHoursOverride ->
+                        onConfirmBooking = { existingId, clientId, serviceId, dateIso, hour, minute, duration, price, notes, status, allowOutsideHoursOverride ->
                             vm.saveAppointment(
                                 existingId = existingId,
                                 clientId = clientId,
@@ -426,6 +456,7 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                 durationMinutes = duration,
                                 price = price,
                                 notes = notes,
+                                status = status,
                                 allowOutsideHoursOverride = allowOutsideHoursOverride
                             ) { savedId ->
                                 navController.navigate(Routes.confirmacion(savedId)) {
@@ -459,7 +490,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                 popUpTo(Routes.INICIO) { inclusive = true }
                                 launchSingleTop = true
                             }
-                        }
+                        },
+                        onShowMessage = vm::showMessage
                     )
                 }
 
@@ -483,7 +515,9 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                             onLockApp = { vm.lockSalon() },
                             onSyncNow = { vm.syncNow() },
                             onCleanupDemoClick = { showDemoCleanupDialog = true },
-                            onOpenAgenda = { navigateTopLevel(Routes.AGENDA) }
+                            onOpenAgenda = { navigateTopLevel(Routes.AGENDA) },
+                            isDarkTheme = isDarkTheme,
+                            onSetDarkTheme = onSetDarkTheme
                         )
                     }
                 }
@@ -517,6 +551,8 @@ private fun BelfosaAppRoot(vm: BelfosaViewModel) {
                                 signOutGoogle(credentialManager, scope)
                             }
                         },
+                        isDarkTheme = isDarkTheme,
+                        onSetDarkTheme = onSetDarkTheme,
                         onBack = { navController.popBackStack() }
                     )
                 }

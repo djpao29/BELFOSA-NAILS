@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
@@ -81,6 +82,7 @@ import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
 import com.example.ui.theme.Ocupado
 import com.example.ui.theme.OcupadoContainer
+import com.example.ui.theme.OnDisponible
 import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnFueraHorario
 import com.example.ui.theme.OnOcupado
@@ -446,6 +448,69 @@ fun AppointmentStatusBadge(
         status == AppointmentStatus.PENDIENTE -> StatusPill("Pendiente", PendienteContainer, OnPendienteContainer, modifier)
         status == AppointmentStatus.COMPLETADA -> StatusPill("Completada", DisponibleContainer, Disponible, modifier)
         status == AppointmentStatus.CANCELADA -> StatusPill("Cancelada", OcupadoContainer, OnOcupadoContainer, modifier)
+    }
+}
+
+@Composable
+fun WhatsAppReminderIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "whatsapp_reminder_icon_button",
+    contentDescription: String = "Enviar recordatorio por WhatsApp"
+) {
+    IconButton(
+        onClick = onClick,
+        modifier = modifier.testTag(testTag)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .background(DisponibleContainer)
+                .border(1.dp, Disponible.copy(alpha = 0.35f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Outlined.Chat,
+                contentDescription = contentDescription,
+                tint = Disponible,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+    }
+}
+
+@Composable
+fun WhatsAppReminderButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = "Recordatorio por WhatsApp",
+    testTag: String = "whatsapp_reminder_button"
+) {
+    Button(
+        onClick = onClick,
+        shape = CircleShape,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Disponible,
+            contentColor = OnDisponible
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag(testTag)
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Outlined.Chat,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

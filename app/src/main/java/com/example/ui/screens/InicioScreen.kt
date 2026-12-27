@@ -25,7 +25,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EventAvailable
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material3.Icon
@@ -40,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,6 +53,7 @@ import com.example.ui.components.DemoBadge
 import com.example.ui.components.DemoDataBanner
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.SyncStatusPill
+import com.example.ui.components.WhatsAppReminderIconButton
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DoradoSuave
 import com.example.ui.theme.LightOutlineVariant
@@ -63,6 +67,7 @@ import com.example.util.formatLongDateEs
 import com.example.util.formatRD
 import com.example.util.formatTime12h
 import com.example.util.formatTimeNumberOnly
+import com.example.util.launchWhatsAppReminder
 import com.example.viewmodel.AppointmentDetailItem
 import com.example.viewmodel.SalonUiState
 
@@ -75,8 +80,12 @@ fun InicioScreen(
     onOpenSettings: () -> Unit,
     onSyncClick: () -> Unit = {},
     onCleanupDemoClick: () -> Unit = {},
+    onShowMessage: (String) -> Unit = {},
+    isDarkTheme: Boolean = false,
+    onToggleTheme: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     val today = uiState.selectedDateIso
     val todayAppointments = remember(uiState.appointments, uiState.clients, uiState.services, today) {
         uiState.realAppointmentsForDate(today)
@@ -143,23 +152,44 @@ fun InicioScreen(
                         modifier = Modifier.testTag("home_business_name_title")
                     )
                 }
-                IconButton(
-                    onClick = onOpenSettings,
-                    modifier = Modifier.testTag("home_settings_button")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(CircleShape)
-                            .background(LightSurfaceContainerLow),
-                        contentAlignment = Alignment.Center
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                    IconButton(
+                        onClick = onToggleTheme,
+                        modifier = Modifier.testTag("home_theme_toggle_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Notifications,
-                            contentDescription = "Configuración del salón",
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(LightSurfaceContainerLow),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                                contentDescription = if (isDarkTheme) "Cambiar a modo claro" else "Cambiar a modo negro",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.testTag("home_settings_button")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(LightSurfaceContainerLow),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Notifications,
+                                contentDescription = "Configuración del salón",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -247,7 +277,15 @@ fun InicioScreen(
                 if (nextAppointment != null) {
                     NextAppointmentCard(
                         item = nextAppointment,
-                        onClick = { onOpenAppointment(nextAppointment.appointment.id) }
+                        onClick = { onOpenAppointment(nextAppointment.appointment.id) },
+                        onSendWhatsApp = {
+                            launchWhatsAppReminder(
+                                context = context,
+                                businessName = uiState.settings.businessName,
+                                item = nextAppointment,
+                                onFeedback = onShowMessage
+                            )
+                        }
                     )
                 }
 
@@ -326,6 +364,14 @@ fun InicioScreen(
                 DashboardAppointmentRow(
                     item = item,
                     onClick = { onOpenAppointment(item.appointment.id) },
+                    onSendWhatsApp = {
+                        launchWhatsAppReminder(
+                            context = context,
+                            businessName = uiState.settings.businessName,
+                            item = item,
+                            onFeedback = onShowMessage
+                        )
+                    },
                     modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
@@ -344,6 +390,14 @@ fun InicioScreen(
                 DashboardAppointmentRow(
                     item = item,
                     onClick = { onOpenAppointment(item.appointment.id) },
+                    onSendWhatsApp = {
+                        launchWhatsAppReminder(
+                            context = context,
+                            businessName = uiState.settings.businessName,
+                            item = item,
+                            onFeedback = onShowMessage
+                        )
+                    },
                     modifier = Modifier.widthIn(max = 760.dp)
                 )
             }
@@ -354,7 +408,8 @@ fun InicioScreen(
 @Composable
 private fun NextAppointmentCard(
     item: AppointmentDetailItem,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onSendWhatsApp: () -> Unit
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -380,7 +435,16 @@ private fun NextAppointmentCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = OnPendienteContainer
                 )
-                AppointmentStatusBadge(statusName = item.appointment.status)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    AppointmentStatusBadge(statusName = item.appointment.status)
+                    WhatsAppReminderIconButton(
+                        onClick = onSendWhatsApp,
+                        testTag = "home_next_whatsapp_${item.appointment.id}"
+                    )
+                }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -469,6 +533,7 @@ private fun DashboardMetricCard(
 private fun DashboardAppointmentRow(
     item: AppointmentDetailItem,
     onClick: () -> Unit,
+    onSendWhatsApp: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val (timeNum, suffix) = formatTimeNumberOnly(item.appointment.startHour, item.appointment.startMinute)
@@ -544,8 +609,12 @@ private fun DashboardAppointmentRow(
             Spacer(modifier = Modifier.width(8.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                WhatsAppReminderIconButton(
+                    onClick = onSendWhatsApp,
+                    testTag = "home_whatsapp_${item.appointment.id}"
+                )
                 AppointmentStatusBadge(statusName = item.appointment.status)
                 Icon(
                     imageVector = Icons.Outlined.ChevronRight,

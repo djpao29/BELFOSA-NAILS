@@ -22,6 +22,7 @@ export interface ClientRecord {
   avatarUrl: string;
   baseVisitsCount: number;
   baseTotalSpent: number;
+  isDemo?: boolean;
   updatedAt: number;
 }
 
@@ -32,6 +33,7 @@ export interface ServiceRecord {
   price: number;
   isActive: boolean;
   imageKey: string;
+  isDemo?: boolean;
   updatedAt: number;
 }
 
@@ -48,6 +50,7 @@ export interface AppointmentRecord {
   paymentStatus: PaymentStatus;
   paymentMethod: PaymentMethod;
   notes: string;
+  isDemo?: boolean;
   updatedAt: number;
 }
 
@@ -60,6 +63,7 @@ export interface TimeBlockRecord {
   endMinute: number;
   reason: string;
   isFullDay: boolean;
+  isDemo?: boolean;
   updatedAt: number;
 }
 

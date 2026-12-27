@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
@@ -49,8 +50,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.Icon
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import com.example.data.SalonSettingsEntity
 import com.example.data.SyncState
 import com.example.ui.components.ContextualHeader
@@ -87,6 +92,8 @@ fun ConfiguracionScreen(
     onImportBackup: () -> Unit = {},
     onCleanupDemoClick: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    isDarkTheme: Boolean = false,
+    onSetDarkTheme: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
@@ -117,6 +124,87 @@ fun ConfiguracionScreen(
             verticalArrangement = Arrangement.spacedBy(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            // Apariencia (Clara / Negra)
+            item {
+                Column(
+                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "APARIENCIA",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = OnPendienteContainer
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = LightSurface,
+                        border = BorderStroke(1.dp, LightOutlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "Tema de la aplicación",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Elige entre la aplicación clara o la aplicación en negro. Se guarda automáticamente.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                listOf(
+                                    Triple(false, "Clara", Icons.Outlined.LightMode),
+                                    Triple(true, "Negra", Icons.Outlined.DarkMode)
+                                ).forEach { (darkOption, label, icon) ->
+                                    val isSelected = isDarkTheme == darkOption
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSelected) LightPrimaryContainer else LightSurfaceContainerLow,
+                                        border = BorderStroke(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) LightPrimary else LightOutlineVariant
+                                        ),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 52.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onSetDarkTheme(darkOption) }
+                                            .semantics { selected = isSelected }
+                                            .testTag(if (darkOption) "settings_theme_dark" else "settings_theme_light")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = null,
+                                                tint = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Spacer(modifier = Modifier.size(8.dp))
+                                            Text(
+                                                text = label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Información del negocio
             item {
                 Column(

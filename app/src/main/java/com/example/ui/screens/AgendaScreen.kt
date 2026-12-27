@@ -42,12 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
 import com.example.ui.components.AppointmentStatusBadge
 import com.example.ui.components.DemoBadge
+import com.example.ui.components.WhatsAppReminderIconButton
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.DoradoSuave
@@ -71,6 +73,7 @@ import com.example.util.formatShortDateEs
 import com.example.util.formatTime12h
 import com.example.util.formatTime24h
 import com.example.util.formatTimeRange12h
+import com.example.util.launchWhatsAppReminder
 import com.example.util.parseIsoDate
 import com.example.util.shiftIsoDate
 import com.example.util.weekDatesContaining
@@ -86,8 +89,10 @@ fun AgendaScreen(
     onOpenCalendarBlocks: () -> Unit,
     onReserveSlot: (dateIso: String, hour: Int, minute: Int) -> Unit,
     onOpenAppointment: (Long) -> Unit,
+    onShowMessage: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
     // 0 = Día, 1 = Semana
     var viewMode by rememberSaveable { mutableIntStateOf(0) }
     val selectedDate = uiState.selectedDateIso
@@ -385,6 +390,14 @@ fun AgendaScreen(
                     slot = slot,
                     onReserve = { h, m -> onReserveSlot(selectedDate, h, m) },
                     onOpenAppointment = onOpenAppointment,
+                    onSendWhatsApp = { item ->
+                        launchWhatsAppReminder(
+                            context = context,
+                            businessName = uiState.settings.businessName,
+                            item = item,
+                            onFeedback = onShowMessage
+                        )
+                    },
                     modifier = Modifier.widthIn(max = 600.dp)
                 )
             }
@@ -462,6 +475,17 @@ fun AgendaScreen(
                                     DemoBadge("DEMO")
                                 }
                                 AppointmentStatusBadge(statusName = appt.appointment.status)
+                                WhatsAppReminderIconButton(
+                                    onClick = {
+                                        launchWhatsAppReminder(
+                                            context = context,
+                                            businessName = uiState.settings.businessName,
+                                            item = appt,
+                                            onFeedback = onShowMessage
+                                        )
+                                    },
+                                    testTag = "agenda_week_whatsapp_${appt.appointment.id}"
+                                )
                             }
                         }
                     }
@@ -519,6 +543,7 @@ private fun TimelineRow(
     slot: TimelineSlot,
     onReserve: (hour: Int, minute: Int) -> Unit,
     onOpenAppointment: (Long) -> Unit,
+    onSendWhatsApp: (com.example.viewmodel.AppointmentDetailItem) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val labelHour = when (slot) {
@@ -645,7 +670,7 @@ private fun TimelineRow(
                                 modifier = Modifier.weight(1f).padding(end = 6.dp)
                             )
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 if (appt.isDemo) {
@@ -654,6 +679,10 @@ private fun TimelineRow(
                                 AppointmentStatusBadge(
                                     statusName = appt.status,
                                     useOccupiedStyle = true
+                                )
+                                WhatsAppReminderIconButton(
+                                    onClick = { onSendWhatsApp(slot.item) },
+                                    testTag = "agenda_whatsapp_${appt.id}"
                                 )
                             }
                         }

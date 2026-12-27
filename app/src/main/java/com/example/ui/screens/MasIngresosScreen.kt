@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.EventBusy
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Settings
@@ -32,6 +34,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -49,6 +53,8 @@ import com.example.data.PaymentStatus
 import com.example.data.SyncState
 import com.example.ui.components.DemoDataBanner
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.MonthlyRevenueChartCard
+import com.example.ui.components.PopularServicesChartCard
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
@@ -61,6 +67,8 @@ import com.example.ui.theme.LightSurfaceContainerLow
 import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnPendienteContainer
 import com.example.ui.theme.PendienteContainer
+import com.example.util.computeMonthlyRevenue
+import com.example.util.computePopularServices
 import com.example.util.formatRD
 import com.example.util.formatShortDateEs
 import com.example.viewmodel.SalonUiState
@@ -75,6 +83,8 @@ fun MasIngresosScreen(
     onSyncNow: () -> Unit = {},
     onCleanupDemoClick: () -> Unit = {},
     onOpenAgenda: () -> Unit = {},
+    isDarkTheme: Boolean = false,
+    onSetDarkTheme: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Strictly exclude demo appointments from all financial stats and reports
@@ -103,6 +113,20 @@ fun MasIngresosScreen(
             .maxByOrNull { it.value }
             ?.key
         uiState.serviceMap[topId]?.name ?: "Sin datos"
+    }
+    val monthlyRevenuePoints = remember(uiState.appointments, uiState.selectedDateIso) {
+        computeMonthlyRevenue(
+            appointments = uiState.appointments,
+            anchorDateIso = uiState.selectedDateIso,
+            monthsCount = 6
+        )
+    }
+    val popularServices = remember(uiState.appointments, uiState.services) {
+        computePopularServices(
+            appointments = uiState.appointments,
+            services = uiState.services,
+            limit = 5
+        )
     }
 
     val byMethod = remember(activeAppointments) {
@@ -214,6 +238,21 @@ fun MasIngresosScreen(
                     StatKpiCard("Más solicitado", topServiceName, Modifier.weight(1f))
                 }
             }
+        }
+
+        // Interactive native Compose Canvas charts
+        item {
+            MonthlyRevenueChartCard(
+                points = monthlyRevenuePoints,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
+        }
+
+        item {
+            PopularServicesChartCard(
+                services = popularServices,
+                modifier = Modifier.widthIn(max = 760.dp)
+            )
         }
 
         // Sync offline-first card
@@ -328,6 +367,54 @@ fun MasIngresosScreen(
                         testTag = "more_calendar_row",
                         onClick = onOpenCalendarBlocks
                     )
+                    HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onSetDarkTheme(!isDarkTheme) }
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                            .testTag("more_theme_row"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .background(LightSurfaceContainerLow),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                                    contentDescription = null,
+                                    tint = LightPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column {
+                                Text("Apariencia", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                                Text(
+                                    text = if (isDarkTheme) "Modo negro activado" else "Modo claro activado",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = isDarkTheme,
+                            onCheckedChange = onSetDarkTheme,
+                            colors = SwitchDefaults.colors(
+                                checkedTrackColor = LightPrimary,
+                                checkedThumbColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier.testTag("more_theme_switch")
+                        )
+                    }
                     HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
                     MoreMenuRow(
                         icon = Icons.Outlined.Lock,

@@ -57,7 +57,9 @@ import com.example.ui.components.ClientAvatar
 import com.example.ui.components.ContextualHeader
 import com.example.ui.components.DemoBadge
 import com.example.ui.components.EmptyStateCard
+import androidx.compose.ui.platform.LocalContext
 import com.example.ui.components.StatusPill
+import com.example.ui.components.WhatsAppReminderIconButton
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.FueraHorario
 import com.example.ui.theme.LightOutlineVariant
@@ -72,6 +74,7 @@ import com.example.ui.theme.OnPendienteContainer
 import com.example.util.formatRD
 import com.example.util.formatShortDateEs
 import com.example.util.formatTime12h
+import com.example.util.launchWhatsAppReminder
 import com.example.viewmodel.ClientWithStats
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -83,8 +86,11 @@ fun DetalleClientaScreen(
     onDeleteOrArchiveClient: (ClientEntity, onDeletedPermanently: () -> Unit) -> Unit,
     onRestoreClient: (ClientEntity) -> Unit,
     onOpenAppointment: (Long) -> Unit,
-    onBookNewAppointment: (Long) -> Unit
+    onBookNewAppointment: (Long) -> Unit,
+    businessName: String = "BELFOSA NAILS",
+    onShowMessage: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteOrArchiveDialog by remember { mutableStateOf(false) }
 
@@ -337,9 +343,25 @@ fun DetalleClientaScreen(
                                     color = if (isPaid) Disponible else OnPendienteContainer
                                 )
                             }
-                            Column(horizontalAlignment = Alignment.End) {
-                                Text(formatRD(item.appointment.price), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
-                                Text(status.label, style = MaterialTheme.typography.labelSmall, color = statusColor)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(formatRD(item.appointment.price), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(status.label, style = MaterialTheme.typography.labelSmall, color = statusColor)
+                                }
+                                WhatsAppReminderIconButton(
+                                    onClick = {
+                                        launchWhatsAppReminder(
+                                            context = context,
+                                            businessName = businessName,
+                                            item = item,
+                                            onFeedback = onShowMessage
+                                        )
+                                    },
+                                    testTag = "client_history_whatsapp_${item.appointment.id}"
+                                )
                             }
                         }
                     }
