@@ -33,7 +33,7 @@ for (const item of ["index.html", "manifest.webmanifest", "manifest.json", "sw.j
 // El código en el nombre evita que una página nueva cargue un programa antiguo.
 const { metafile } = await build({
   absWorkingDir: root,
-  entryPoints: { app: "src/main.tsx", estilos: "src/estilos.css" },
+  entryPoints: { app: "app.js", estilos: "styles.css" },
   outdir: "dist",
   entryNames: "[name]-[hash]",
   bundle: true,
@@ -47,7 +47,7 @@ const generados = Object.keys(metafile.outputs).map((file) => basename(file));
 const js = generados.find((file) => file.endsWith(".js"));
 const css = generados.find((file) => file.endsWith(".css"));
 replaceOnce("index.html", "./app.js", `./${js}`);
-replaceOnce("index.html", "./app.css", `./${css}`);
+replaceOnce("index.html", "./styles.css", `./${css}`);
 replaceOnce("sw.js", '  "./manifest.webmanifest",', `  "./${js}",\n  "./${css}",\n  "./manifest.webmanifest",`);
 
 // Con <base>, los recursos "./" cargan bien también desde rutas internas como /clientas/5.

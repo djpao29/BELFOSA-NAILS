@@ -1,52 +1,27 @@
 /**
  * BELFOSA NAILS PWA v1.2.0
- * - Autenticación REAL con Google mediante Firebase Authentication v11 (browserLocalPersistence)
- * - Fallback automático a signInWithRedirect en Safari iOS standalone o si el navegador bloquea popups
+ * - Autenticación REAL con Google mediante Firebase Authentication (ventana emergente; Safari bloquea la redirección)
  * - Sincronización real en tiempo real con Firebase Firestore (aislada por usuario en /users/{uid}/...)
  * - Separación estricta de registros reales vs demostración (isDemo)
  * - Respaldo y restauración JSON portable 1:1 con Android BackupManager.kt
  */
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js";
-import {
-  GoogleAuthProvider,
-  browserLocalPersistence,
-  getAuth,
-  getRedirectResult,
-  onAuthStateChanged,
-  setPersistence,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-auth.js";
+import { auth, db } from "./src/firebase.ts";
+import { entrar, salir } from "./src/sesion.ts";
+import { entradaPermitida, mensajeDeEntrada, DIRECCION_PRINCIPAL } from "./src/entorno.ts";
+import { browserLocalPersistence, onAuthStateChanged, setPersistence } from "firebase/auth";
 import {
   collection,
   deleteDoc,
   doc,
-  getFirestore,
   onSnapshot,
   serverTimestamp,
   setDoc,
   updateDoc,
   writeBatch
-} from "https://www.gstatic.com/firebasejs/11.6.0/firebase-firestore.js";
+} from "firebase/firestore";
 
-// Configuración pública de cliente Firebase (NO contiene claves privadas ni secretos de servidor).
-// Proyecto y base de datos compartidos 1:1 con la app Android (com.aistudio.belfosanails.kxvqmr).
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyCT1XrpXbz-_M6itYOLMMqna_u737qRsCw",
-  authDomain: "gen-lang-client-0387472016.firebaseapp.com",
-  projectId: "gen-lang-client-0387472016",
-  storageBucket: "gen-lang-client-0387472016.firebasestorage.app"
-};
-const FIRESTORE_DATABASE_ID = "ai-studio-android-b806bb62-e11a-4bd3-8843-e0167ed3bdf2";
 const APP_VERSION = "1.2.0";
-
-const app = initializeApp(FIREBASE_CONFIG);
-const auth = getAuth(app);
-const db = getFirestore(app, FIRESTORE_DATABASE_ID);
-const googleProvider = new GoogleAuthProvider();
-googleProvider.setCustomParameters({ prompt: "select_account" });
 
 const THEME_STORAGE_KEY = "belfosa_theme";
 function applyTheme(mode) {
@@ -135,33 +110,6 @@ function showAuthError(msg) {
   authErrorBox.classList.remove("hidden");
 }
 
-function mapAuthError(err) {
-  const code = err?.code || "";
-  const host = window.location.hostname || "este dominio";
-  switch (code) {
-    case "auth/unauthorized-domain":
-      return `Este dominio (${host}) aún no está autorizado en Firebase Authentication. Agrégalo en Firebase Console → Authentication → Settings → Authorized domains.`;
-    case "auth/popup-blocked":
-      return "El navegador bloqueó la ventana de Google. Redirigiendo automáticamente para completar el inicio de sesión...";
-    case "auth/popup-closed-by-user":
-    case "auth/cancelled-popup-request":
-      return "Se canceló la ventana de inicio de sesión con Google. Puedes intentarlo de nuevo cuando gustes.";
-    case "auth/network-request-failed":
-      return "Sin conexión a internet o red bloqueada. Verifica tu conexión e inténtalo nuevamente.";
-    case "auth/operation-not-allowed":
-      return "El proveedor Google no está habilitado en Firebase Authentication.";
-    case "auth/user-disabled":
-      return "Esta cuenta de Google ha sido deshabilitada.";
-    case "auth/invalid-api-key":
-    case "auth/api-key-not-valid":
-      return "La clave pública de Firebase Web no es válida o tiene restricciones de dominio.";
-    default:
-      return err?.message
-        ? `No se pudo iniciar sesión con Google (${code || "error"}): ${err.message}`
-        : "No se pudo iniciar sesión con Google. Inténtalo nuevamente.";
-  }
-}
-
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -194,10 +142,6 @@ function formatTime12h(hour, minute) {
 
 function nextLocalId(list) {
   return list.reduce((max, item) => Math.max(max, Number(item.localId || 0)), 0) + 1;
-}
-
-function shouldPreferRedirect() {
-  return isIos && isStandalone;
 }
 
 function updateNetworkStatus() {
@@ -285,38 +229,19 @@ setPersistence(auth, browserLocalPersistence).catch(() => {
   // Fallback silencioso si el navegador restringe almacenamiento
 });
 
-getRedirectResult(auth).catch((err) => {
-  if (err && err.code !== "auth/no-auth-event") {
-    showAuthError(mapAuthError(err));
-  }
-});
-
 googleBtn?.addEventListener("click", async () => {
+  if (!entradaPermitida(location.hostname)) {
+    showAuthError("La app se usa desde su dirección principal: " + DIRECCION_PRINCIPAL);
+    return;
+  }
   showAuthError("");
   googleBtn.disabled = true;
   if (googleBtnLabel) googleBtnLabel.textContent = "Conectando con Google...";
 
   try {
-    if (shouldPreferRedirect()) {
-      await signInWithRedirect(auth, googleProvider);
-      return;
-    }
-    await signInWithPopup(auth, googleProvider);
+    await entrar();
   } catch (err) {
-    if (
-      err?.code === "auth/popup-blocked" ||
-      err?.code === "auth/operation-not-supported-in-this-environment"
-    ) {
-      showAuthError(mapAuthError(err));
-      try {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      } catch (redirectErr) {
-        showAuthError(mapAuthError(redirectErr));
-      }
-    } else {
-      showAuthError(mapAuthError(err));
-    }
+    showAuthError(mensajeDeEntrada(err?.code ?? "desconocido"));
   } finally {
     googleBtn.disabled = false;
     if (googleBtnLabel) googleBtnLabel.textContent = "Continuar con Google";
@@ -800,7 +725,6 @@ function closeModal() {
 function openModal(html) {
   if (!modalRoot) return;
   modalRoot.innerHTML = `<div class="modal-backdrop" data-action="close-modal"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
-  modalRoot.querySelector(".modal")?.addEventListener("click", (e) => e.stopPropagation());
 }
 
 function openClientModal(existing = null) {
@@ -1082,6 +1006,7 @@ document.addEventListener("click", async (e) => {
   const uid = state.user.uid;
 
   if (action === "close-modal") {
+    if (actionEl.classList.contains("modal-backdrop") && e.target !== actionEl) return;
     closeModal();
   } else if (action === "toggle-theme") {
     state.darkTheme = applyTheme(state.darkTheme ? "light" : "dark");
@@ -1217,8 +1142,12 @@ document.addEventListener("click", async (e) => {
     showToast("Respaldo JSON descargado.");
   } else if (action === "sign-out") {
     if (confirm("¿Deseas cerrar sesión en este dispositivo? Tus datos están protegidos en la nube.")) {
-      await signOut(auth);
-      showToast("Sesión cerrada.");
+      try {
+        clearSubscriptions();
+        await salir();
+      } catch {
+        showToast("No se pudieron borrar los datos de este dispositivo. Cierra las otras pestañas de Belfosa Nails y vuelve a intentarlo.");
+      }
     }
   }
 });

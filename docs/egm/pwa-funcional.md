@@ -414,3 +414,10 @@ Servicios, bloqueos y configuración; Inicio e Ingresos; trabajo sin conexión; 
 
 - 2026-12-22: probada en Chrome con los emuladores de Firebase (entrar, leer ajustes, abrir sin conexión y salir). App web y dominios registrados en Firebase; la rama `pruebas` se publica en Netlify.
 - Pendiente: entrar desde un iPhone y un Android reales con una cuenta de prueba.
+
+## Cambio de base (2026-12-31)
+
+El autor aprobó partir de la PWA 1.2.0 de Google AI Studio (`pwa/app.js`) en lugar de rehacerla con Preact. Sustituye la parte de D3 sobre Preact. Se conservan esbuild, la entrada solo por ventana, el borrado local al salir y la lectura sin conexión.
+
+- Hecho: página, publicación y entrada unidas; botones de las ventanas corregidos. Probado en Chromium con tamaño de iPhone y emuladores de Firebase.
+- Pendiente: entrar desde un iPhone real; igualar las funciones de Android; corregir el riesgo de Android antes de usar datos reales.

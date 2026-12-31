@@ -5,7 +5,8 @@ Esta carpeta contiene los artefactos base listos para desplegar **BELFOSA NAILS*
 ## Archivos incluidos
 
 - `index.html` — Contenedor de la app: metadatos, iconos y pantallas de inicio.
-- `src/` — Programa en TypeScript y Preact. `entorno.ts` decide desde qué direcciones se puede entrar; `firebase.ts` conecta con el mismo proyecto que Android; `sesion.ts` entra y sale.
+- `app.js` y `styles.css` — Pantallas y estilos, a partir de la versión 1.2.0 de Google AI Studio.
+- `src/` — Conexión y sesión. `entorno.ts` decide desde qué direcciones se puede entrar; `firebase.ts` conecta con el mismo proyecto que Android; `sesion.ts` entra y sale.
 - `test/` — Pruebas (`npm test`). `build.mjs` las ejecuta siempre antes de publicar.
 - `manifest.webmanifest` / `manifest.json` — Nombre, modo `standalone`, paleta (`#76565D` / `#FFFCFA`), rutas relativas compatibles con GitHub Pages, iconos `192/512/maskable` y accesos directos de Android.
 - `icons/apple-touch-icon-180.png` — Icono opaco `180×180` PNG24 (fondo `#795058`) para la pantalla de inicio de iPhone/iPad.
