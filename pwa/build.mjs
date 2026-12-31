@@ -26,7 +26,7 @@ function replaceOnce(file, search, replacement) {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
-for (const item of ["index.html", "manifest.webmanifest", "manifest.json", "sw.js", "icons", "splash"]) {
+for (const item of ["index.html", "manifest.webmanifest", "manifest.json", "sw.js", "icons", "splash", "img"]) {
   cpSync(join(root, item), join(dist, item), { recursive: true });
 }
 
@@ -38,6 +38,8 @@ const { metafile } = await build({
   entryNames: "[name]-[hash]",
   bundle: true,
   minify: true,
+  loader: { ".ttf": "file" },
+  assetNames: "[name]-[hash]",
   format: "esm",
   target: ["es2022", "safari16"],
   define: { __EMULADOR__: String(process.env.EMULADOR === "1") },
@@ -48,7 +50,7 @@ const js = generados.find((file) => file.endsWith(".js"));
 const css = generados.find((file) => file.endsWith(".css"));
 replaceOnce("index.html", "./app.js", `./${js}`);
 replaceOnce("index.html", "./styles.css", `./${css}`);
-replaceOnce("sw.js", '  "./manifest.webmanifest",', `  "./${js}",\n  "./${css}",\n  "./manifest.webmanifest",`);
+replaceOnce("sw.js", '  "./manifest.webmanifest",', `  ${[...generados, ...readdirSync(join(root, "img")).map((f) => `img/${f}`)].map((f) => `"./${f}",`).join("\n  ")}\n  "./manifest.webmanifest",`);
 
 // Con <base>, los recursos "./" cargan bien también desde rutas internas como /clientas/5.
 replaceOnce("index.html", '<meta charset="UTF-8">', `<meta charset="UTF-8">\n  <base href="${base}">`);

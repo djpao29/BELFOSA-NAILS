@@ -420,4 +420,8 @@ Servicios, bloqueos y configuración; Inicio e Ingresos; trabajo sin conexión; 
 El autor aprobó partir de la PWA 1.2.0 de Google AI Studio (`pwa/app.js`) en lugar de rehacerla con Preact. Sustituye la parte de D3 sobre Preact. Se conservan esbuild, la entrada solo por ventana, el borrado local al salir y la lectura sin conexión.
 
 - Hecho: página, publicación y entrada unidas; botones de las ventanas corregidos. Probado en Chromium con tamaño de iPhone y emuladores de Firebase.
-- Pendiente: entrar desde un iPhone real; igualar las funciones de Android; corregir el riesgo de Android antes de usar datos reales.
+- El autor entró con Google y guardó una clienta desde su iPhone.
+- Hecho: horarios disponibles y autorización, editar y detallar citas, cobro por método, comprobante, bloqueos, calendario, historial y reactivación de clientas, edición de servicios, horario, PIN, respaldo y restauración. Diseño copiado de Compose.
+- Diferencias con Android a propósito: el horario de apertura y cierre se puede cambiar; una cita autorizada en un día cerrado se ve en la agenda; «Cobrado hoy» suma solo lo pagado; el PIN de fábrica no se pide; el almuerzo, el descanso entre citas y las notificaciones no aparecen porque en Android no tienen efecto en la agenda.
+- Los registros nuevos usan un número basado en la hora para no chocar con los de Android.
+- Pendiente antes de usar datos reales: que Android no pise cambios hechos en la PWA, y comprobar las reglas de Firestore publicadas.

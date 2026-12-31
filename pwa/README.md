@@ -6,14 +6,15 @@ Esta carpeta contiene los artefactos base listos para desplegar **BELFOSA NAILS*
 
 - `index.html` — Contenedor de la app: metadatos, iconos y pantallas de inicio.
 - `app.js` y `styles.css` — Pantallas y estilos, a partir de la versión 1.2.0 de Google AI Studio.
-- `src/` — Conexión y sesión. `entorno.ts` decide desde qué direcciones se puede entrar; `firebase.ts` conecta con el mismo proyecto que Android; `sesion.ts` entra y sale.
+- `src/` — Conexión y sesión. `entorno.ts` decide desde qué direcciones se puede entrar; `firebase.ts` conecta con el mismo proyecto que Android; `sesion.ts` entra y sale; `reglas.ts` tiene las reglas de citas, bloqueos y respaldos de Android; `iconos.ts`, los iconos (Lucide, licencia ISC).
+- `fuentes/` e `img/` — Letras y fotos de la app de Android.
 - `test/` — Pruebas (`npm test`). `build.mjs` las ejecuta siempre antes de publicar.
 - `manifest.webmanifest` / `manifest.json` — Nombre, modo `standalone`, paleta (`#76565D` / `#FFFCFA`), rutas relativas compatibles con GitHub Pages, iconos `192/512/maskable` y accesos directos de Android.
 - `icons/apple-touch-icon-180.png` — Icono opaco `180×180` PNG24 (fondo `#795058`) para la pantalla de inicio de iPhone/iPad.
 - `splash/` — 5 pantallas de inicio (`apple-touch-startup-image`) sobre `#FFFCFA` para los tamaños portrait más comunes de iPhone (`1290×2796`, `1179×2556`, `1170×2532`, `1125×2436`, `750×1334`).
 - `sw.js` — Service Worker que permite abrir la app sin conexión.
 
-El diseño y sus etapas están en [`docs/egm/pwa-funcional.md`](../docs/egm/pwa-funcional.md). Ahora mismo la app entra con Google y comprueba que llega a los datos (etapa 0).
+El diseño y sus etapas están en [`docs/egm/pwa-funcional.md`](../docs/egm/pwa-funcional.md). Ahora mismo tiene las funciones y el diseño de la app de Android, en pruebas y con datos ficticios.
 
 ## Probar en local
 

@@ -25,10 +25,15 @@
   <!-- Vista de autenticación real con Google -->
   <div id="auth-view" class="auth-wrapper">
     <main class="shell">
-      <img src="./icons/apple-touch-icon-180.png" alt="BELFOSA NAILS" class="emblem">
+      <img src="./img/portada.webp" alt="" class="hero" width="960" height="536">
       <h1>BELFOSA NAILS</h1>
-      <p class="subtitle">Inicia sesión con tu cuenta de Google para gestionar tus citas, clientas, servicios e ingresos con sincronización en la nube.</p>
-      <div class="badge" id="status-badge">Verificando estado...</div>
+      <p class="subtitle">Conecta tu cuenta de Google para guardar tus citas, clientas, servicios y configuración de forma permanente y segura.</p>
+      <div class="badge offline hidden" id="status-badge">Sin conexión: necesitas internet para entrar</div>
+      <ul class="benefits">
+        <li data-icono="nube">Tus datos permanecen aunque cierres la app o reinicies el teléfono.</li>
+        <li data-icono="sincronizar">Se recuperan solos al cambiar de dispositivo.</li>
+        <li data-icono="escudo">Tus registros son privados y están protegidos con tu cuenta.</li>
+      </ul>
 
       <button type="button" id="google-signin-btn" class="btn-google">
         <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
@@ -54,45 +59,34 @@
           <li>Confirma con <strong>Añadir</strong> para usarla en modo independiente.</li>
         </ol>
       </section>
+    </main>
+  </div>
 
-      <div class="auth-benefits">
-        <strong>Seguridad y persistencia real:</strong><br>
-        &bull; Tu sesión permanece abierta aunque cierres la app o reinicies el teléfono.<br>
-        &bull; Datos sincronizados en tiempo real con Firebase Firestore (aislados por cuenta).<br>
-        &bull; Compatibilidad total con Android (Chrome), iPhone (Safari) y escritorio.
-      </div>
-
-      <div class="compat-row" aria-label="Compatibilidad">
-        <span class="chip">Firebase Auth</span>
-        <span class="chip">Android · Chrome</span>
-        <span class="chip">iPhone · Safari</span>
-      </div>
+  <!-- Bloqueo con PIN -->
+  <div id="lock-view" class="auth-wrapper hidden">
+    <main class="shell">
+      <img src="./img/portada.webp" alt="" class="hero" width="960" height="536">
+      <h1 id="lock-business">BELFOSA NAILS</h1>
+      <form id="lock-form" class="form-grid">
+        <label class="field"><span>PIN de acceso</span>
+          <input id="lock-pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" required aria-describedby="lock-error"></label>
+        <div id="lock-error" class="check-msg bad" role="alert"></div>
+        <button type="submit" class="btn-primary">Ingresar al salón</button>
+        <button type="button" class="link-btn" data-action="sign-out">¿Olvidaste el PIN? Cierra sesión y entra con Google</button>
+      </form>
     </main>
   </div>
 
   <!-- Aplicación autenticada -->
   <div id="app-view" class="app-shell hidden">
-    <header class="topbar">
-      <div class="topbar-brand">
-        <img src="./icons/icon-192.png" alt="Logo" class="topbar-logo">
-        <div>
-          <div id="topbar-business" class="topbar-title">BELFOSA NAILS</div>
-          <div id="topbar-user" class="topbar-sub">Cuenta conectada</div>
-        </div>
-      </div>
-      <div class="topbar-actions">
-        <span id="sync-pill" class="sync-pill">En línea</span>
-      </div>
-    </header>
-
     <main id="main-content" class="main-content"></main>
 
     <nav class="bottom-nav" aria-label="Navegación principal">
-      <button type="button" class="nav-btn active" data-tab="inicio">Inicio</button>
-      <button type="button" class="nav-btn" data-tab="agenda">Agenda</button>
-      <button type="button" class="nav-btn" data-tab="clientas">Clientas</button>
-      <button type="button" class="nav-btn" data-tab="servicios">Servicios</button>
-      <button type="button" class="nav-btn" data-tab="mas">Más</button>
+      <button type="button" class="nav-btn active" data-tab="inicio"><span class="nav-ico" data-icono="inicio"></span>Inicio</button>
+      <button type="button" class="nav-btn" data-tab="agenda"><span class="nav-ico" data-icono="agenda"></span>Agenda</button>
+      <button type="button" class="nav-btn" data-tab="clientas"><span class="nav-ico" data-icono="clientas"></span>Clientas</button>
+      <button type="button" class="nav-btn" data-tab="servicios"><span class="nav-ico" data-icono="servicios"></span>Servicios</button>
+      <button type="button" class="nav-btn" data-tab="mas"><span class="nav-ico" data-icono="mas"></span>Más</button>
     </nav>
   </div>
 
