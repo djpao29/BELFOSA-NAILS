@@ -424,4 +424,5 @@ El autor aprobó partir de la PWA 1.2.0 de Google AI Studio (`pwa/app.js`) en lu
 - Hecho: horarios disponibles y autorización, editar y detallar citas, cobro por método, comprobante, bloqueos, calendario, historial y reactivación de clientas, edición de servicios, horario, PIN, respaldo y restauración. Diseño copiado de Compose.
 - Diferencias con Android a propósito: el horario de apertura y cierre se puede cambiar; una cita autorizada en un día cerrado se ve en la agenda; «Cobrado hoy» suma solo lo pagado; el PIN de fábrica no se pide; el almuerzo, el descanso entre citas y las notificaciones no aparecen porque en Android no tienen efecto en la agenda.
 - Los registros nuevos usan un número basado en la hora para no chocar con los de Android.
-- Pendiente antes de usar datos reales: que Android no pise cambios hechos en la PWA, y comprobar las reglas de Firestore publicadas.
+- Android ya no sube toda su copia: guarda en `pending_changes` lo editado en el teléfono, baja primero la nube y sube solo eso. Si el mismo registro se edita en los dos sitios sin conexión, queda el último que se sincroniza. Lo comprueban `BelfosaSyncTest` y el flujo `android-tests.yml`.
+- Pendiente antes de usar datos reales: instalar esa versión de Android en todos los teléfonos y probarla junto a la PWA, y comprobar las reglas de Firestore publicadas.
