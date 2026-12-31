@@ -275,6 +275,13 @@ private fun BelfosaAppRoot(
         }
     }
 
+    val todayRealCount = remember(uiState.appointments, uiState.selectedDateIso) {
+        uiState.realAppointmentsForDate(uiState.selectedDateIso).size
+    }
+    val openNewAppointment = {
+        navController.navigate(Routes.nuevaCita(date = uiState.selectedDateIso))
+    }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -290,7 +297,9 @@ private fun BelfosaAppRoot(
                 if (showNavigation && !useRail) {
                     BelfosaBottomNav(
                         currentRoute = currentRoute,
-                        onNavigate = ::navigateTopLevel
+                        onNavigate = ::navigateTopLevel,
+                        onNewAppointment = openNewAppointment,
+                        todayAppointmentsCount = todayRealCount
                     )
                 }
             }
@@ -305,7 +314,9 @@ private fun BelfosaAppRoot(
                     BelfosaNavigationRail(
                         currentRoute = currentRoute,
                         businessName = uiState.settings.businessName,
-                        onNavigate = ::navigateTopLevel
+                        onNavigate = ::navigateTopLevel,
+                        onNewAppointment = openNewAppointment,
+                        todayAppointmentsCount = todayRealCount
                     )
                 }
                 Box(
