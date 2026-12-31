@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -41,9 +42,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.AppointmentStatus
@@ -619,17 +622,21 @@ private fun TimelineRow(
                         }
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .shadow(elevation = 3.dp, shape = CircleShape)
                                 .clip(CircleShape)
                                 .background(Disponible)
                                 .clickable { onReserve(slot.startHour, slot.startMinute) }
-                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
                                 .testTag("reserve_slot_${slot.startHour}_${slot.startMinute}"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "Reservar",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = OnDisponible
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = OnDisponible,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

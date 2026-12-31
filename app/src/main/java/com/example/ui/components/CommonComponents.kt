@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -14,7 +18,9 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -25,17 +31,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Spa
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -56,9 +63,13 @@ import com.example.data.SyncState
 import com.example.viewmodel.DemoDataSummary
 import com.example.viewmodel.RealDataSummary
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -66,9 +77,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import com.example.R
 import com.example.data.AppointmentStatus
@@ -124,71 +137,167 @@ private data class BottomNavTab(
     val label: String,
     val activeIcon: ImageVector,
     val inactiveIcon: ImageVector,
-    val testTag: String
+    val testTag: String,
+    val isCreateAction: Boolean = false
 )
 
 private val mainTabs = listOf(
     BottomNavTab(Routes.INICIO, "Inicio", Icons.Filled.Home, Icons.Outlined.Home, "nav_inicio"),
     BottomNavTab(Routes.AGENDA, "Agenda", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth, "nav_agenda"),
+    BottomNavTab("nueva_cita_action", "Cita", Icons.Filled.Add, Icons.Filled.Add, "nav_nueva_cita", isCreateAction = true),
     BottomNavTab(Routes.CLIENTAS, "Clientas", Icons.Filled.Group, Icons.Outlined.Group, "nav_clientas"),
     BottomNavTab(Routes.SERVICIOS, "Servicios", Icons.Filled.Spa, Icons.Outlined.Spa, "nav_servicios"),
-    BottomNavTab(Routes.MAS, "Más", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz, "nav_mas")
+    BottomNavTab(Routes.MAS, "Más", Icons.Filled.GridView, Icons.Outlined.GridView, "nav_mas")
 )
 
 @Composable
 fun BelfosaBottomNav(
     currentRoute: String,
     onNavigate: (String) -> Unit,
+    onNewAppointment: () -> Unit = {},
+    todayAppointmentsCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    val accentStart = MaterialTheme.colorScheme.primary
+    val accentEnd = MaterialTheme.colorScheme.secondary
+    val createBrush = Brush.linearGradient(listOf(accentStart, accentEnd))
+
     Surface(
         color = LightSurface,
+        shadowElevation = 10.dp,
         modifier = modifier.fillMaxWidth()
     ) {
         Column {
-            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+            HorizontalDivider(thickness = 0.8.dp, color = LightOutlineVariant)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 4.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 mainTabs.forEach { tab ->
-                    val isSelected = currentRoute == tab.route
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { if (!isSelected) onNavigate(tab.route) }
-                            .semantics { selected = isSelected }
-                            .testTag(tab.testTag)
-                            .padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Box(
+                    if (tab.isCreateAction) {
+                        Column(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isSelected) LightPrimaryContainer else Color.Transparent)
-                                .padding(horizontal = 14.dp, vertical = 3.dp),
-                            contentAlignment = Alignment.Center
+                                .weight(1f)
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onNewAppointment() }
+                                .testTag(tab.testTag)
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
-                                contentDescription = tab.label,
-                                tint = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(30.dp)
+                                    .shadow(elevation = 4.dp, shape = RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(createBrush),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Nueva cita",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = accentStart,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    } else {
+                        val isSelected = currentRoute == tab.route
+                        val tint by animateColorAsState(
+                            targetValue = if (isSelected) accentStart else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = tween(180),
+                            label = "nav_tint_${tab.label}"
                         )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected) 1.08f else 1f,
+                            animationSpec = spring(stiffness = 500f),
+                            label = "nav_scale_${tab.label}"
+                        )
+                        val showBadge = tab.route == Routes.AGENDA && todayAppointmentsCount > 0
+
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { if (!isSelected) onNavigate(tab.route) }
+                                .semantics { selected = isSelected }
+                                .testTag(tab.testTag)
+                                .padding(vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(20.dp)
+                                    .height(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isSelected) accentStart else Color.Transparent)
+                            )
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                    contentDescription = tab.label,
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(22.dp)
+                                        .scale(iconScale)
+                                )
+                                if (showBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 6.dp, y = (-3).dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(Ocupado)
+                                            .border(1.dp, LightSurface, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (todayAppointmentsCount > 9) "9+" else todayAppointmentsCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                lineHeight = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = OnOcupado,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    lineHeight = 12.sp,
+                                    letterSpacing = 0.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -201,10 +310,17 @@ fun BelfosaNavigationRail(
     currentRoute: String,
     businessName: String,
     onNavigate: (String) -> Unit,
+    onNewAppointment: () -> Unit = {},
+    todayAppointmentsCount: Int = 0,
     modifier: Modifier = Modifier
 ) {
+    val accentStart = MaterialTheme.colorScheme.primary
+    val accentEnd = MaterialTheme.colorScheme.secondary
+    val createBrush = Brush.linearGradient(listOf(accentStart, accentEnd))
+
     Surface(
         color = LightSurface,
+        shadowElevation = 4.dp,
         modifier = modifier
             .fillMaxHeight()
             .width(88.dp)
@@ -218,9 +334,8 @@ fun BelfosaNavigationRail(
                     .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(vertical = 16.dp, horizontal = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                // Brand emblem header
                 Image(
                     painter = painterResource(id = R.drawable.ic_belfosa_emblem),
                     contentDescription = businessName,
@@ -233,43 +348,159 @@ fun BelfosaNavigationRail(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 mainTabs.forEach { tab ->
-                    val isSelected = currentRoute == tab.route
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { if (!isSelected) onNavigate(tab.route) }
-                            .semantics { selected = isSelected }
-                            .testTag("rail_${tab.testTag}")
-                            .padding(vertical = 8.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
+                    if (tab.isCreateAction) {
+                        Column(
                             modifier = Modifier
-                                .clip(CircleShape)
-                                .background(if (isSelected) LightPrimaryContainer else Color.Transparent)
-                                .padding(horizontal = 16.dp, vertical = 5.dp),
-                            contentAlignment = Alignment.Center
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onNewAppointment() }
+                                .testTag("rail_${tab.testTag}")
+                                .padding(vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Icon(
-                                imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
-                                contentDescription = tab.label,
-                                tint = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .shadow(elevation = 4.dp, shape = RoundedCornerShape(12.dp))
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(createBrush),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Nueva cita",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                ),
+                                color = accentStart,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) LightPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    } else {
+                        val isSelected = currentRoute == tab.route
+                        val tint = if (isSelected) accentStart else MaterialTheme.colorScheme.onSurfaceVariant
+                        val showBadge = tab.route == Routes.AGENDA && todayAppointmentsCount > 0
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isSelected) LightPrimaryContainer.copy(alpha = 0.45f) else Color.Transparent)
+                                .clickable { if (!isSelected) onNavigate(tab.route) }
+                                .semantics { selected = isSelected }
+                                .testTag("rail_${tab.testTag}")
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.TopEnd) {
+                                Icon(
+                                    imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                    contentDescription = tab.label,
+                                    tint = tint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                if (showBadge) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(x = 6.dp, y = (-3).dp)
+                                            .size(16.dp)
+                                            .clip(CircleShape)
+                                            .background(Ocupado)
+                                            .border(1.dp, LightSurface, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = if (todayAppointmentsCount > 9) "9+" else todayAppointmentsCount.toString(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 9.sp,
+                                                lineHeight = 9.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = OnOcupado,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
-            VerticalDivider(thickness = 1.dp, color = LightOutlineVariant)
+            VerticalDivider(thickness = 0.8.dp, color = LightOutlineVariant)
+        }
+    }
+}
+
+@Composable
+fun BelfosaGradientPillButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingIcon: ImageVector? = null,
+    enabled: Boolean = true,
+    testTag: String? = null
+) {
+    val brush = Brush.horizontalGradient(
+        colors = listOf(
+            MaterialTheme.colorScheme.primary,
+            MaterialTheme.colorScheme.secondary
+        )
+    )
+    Box(
+        modifier = modifier
+            .heightIn(min = 48.dp)
+            .shadow(elevation = if (enabled) 4.dp else 0.dp, shape = CircleShape)
+            .clip(CircleShape)
+            .then(
+                if (enabled) Modifier.background(brush)
+                else Modifier.background(LightOutlineVariant)
+            )
+            .clickable(enabled = enabled, onClick = onClick)
+            .let { if (testTag != null) it.testTag(testTag) else it }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                text = text,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (enabled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
