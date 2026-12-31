@@ -3,6 +3,7 @@ package com.example.data
 import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import kotlin.random.Random
 
 enum class AppointmentStatus(val label: String) {
     CONFIRMADA("Confirmada"),
@@ -96,3 +97,30 @@ data class SalonSettingsEntity(
     val notificationsEnabled: Boolean = true,
     val lastBackupLabel: String = "Sin respaldos aún"
 )
+
+/** Which cloud collection a pending change belongs to. Values match the Firestore paths. */
+object SyncKind {
+    const val CLIENTS = "clients"
+    const val SERVICES = "services"
+    const val APPOINTMENTS = "appointments"
+    const val TIME_BLOCKS = "timeBlocks"
+    const val SETTINGS = "settings"
+}
+
+/**
+ * A record edited on this phone that the cloud does not have yet. Only these are uploaded, so an
+ * old local copy never overwrites changes made from the PWA or another phone.
+ * If the record no longer exists locally, the pending change is a deletion.
+ */
+@Entity(tableName = "pending_changes", primaryKeys = ["kind", "recordId"])
+data class PendingChangeEntity(
+    val kind: String,
+    val recordId: Long,
+    /** Changes on every edit: an edit made during an upload stays pending. */
+    val version: Long = Random.nextLong(),
+    /** Record from before this table existed: upload it only if the cloud does not have it. */
+    val onlyIfMissing: Boolean = false
+)
+
+/** Same scheme as the PWA, so two devices never give the same number to different records. */
+fun newRecordId(): Long = System.currentTimeMillis() * 1000 + Random.nextInt(1000)

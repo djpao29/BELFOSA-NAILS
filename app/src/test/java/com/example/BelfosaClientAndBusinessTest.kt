@@ -48,7 +48,7 @@ class BelfosaClientAndBusinessTest {
 
     private fun openDatabase() {
         db = Room.databaseBuilder(context, BelfosaDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(BelfosaDatabase.MIGRATION_1_2)
+            .addMigrations(BelfosaDatabase.MIGRATION_1_2, BelfosaDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         repo = BelfosaRepository(db.dao())

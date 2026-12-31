@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class AppointmentDetailItem(
     val appointment: AppointmentEntity,
@@ -490,7 +492,6 @@ class BelfosaViewModel(
     private val snackbarFlow = MutableStateFlow<String?>(null)
     private val isReadyFlow = MutableStateFlow(false)
     private val isSyncingFlow = MutableStateFlow(false)
-    private val pendingChangesFlow = MutableStateFlow(0)
     private val cloudErrorFlow = MutableStateFlow<String?>(null)
     private val isOnlineFlow: StateFlow<Boolean> = (networkMonitor?.isOnline ?: flowOf(true))
         .stateIn(
@@ -500,6 +501,8 @@ class BelfosaViewModel(
         )
 
     private val listenerJobs = mutableListOf<Job>()
+    private val syncMutex = Mutex()
+    private var hasCloudCopy = false
 
     init {
         viewModelScope.launch {
@@ -507,46 +510,55 @@ class BelfosaViewModel(
             repository.ensureSeeded()
             isReadyFlow.value = true
 
-            // 2. If signed in with Google + Firestore configured, restore from cloud or bootstrap cloud
-            val uid = currentUserId
-            if (firestoreSync != null && !uid.isNullOrBlank()) {
-                bootstrapCloudSync(uid)
-                startCloudListeners(uid)
-            }
-        }
-        // Automatically flush local pending changes when connection returns
-        viewModelScope.launch {
+            // 2. Compare with the cloud now and every time the connection returns
             isOnlineFlow.collect { online ->
-                if (online && pendingChangesFlow.value > 0 && !isSyncingFlow.value) {
-                    syncNow(silent = true)
-                }
+                if (online) syncWithCloud()
             }
         }
     }
 
-    private suspend fun bootstrapCloudSync(uid: String) {
-        val sync = firestoreSync ?: return
-        if (!isOnlineFlow.value) return
-        isSyncingFlow.value = true
-        val remote = sync.fetchAll(uid)
-        remote.onSuccess { snap ->
-            cloudErrorFlow.value = null
-            if (snap.totalRecords > 0) {
-                repository.upsertClients(snap.clients)
-                repository.upsertServices(snap.services)
-                repository.upsertAppointments(snap.appointments)
-                repository.upsertTimeBlocks(snap.timeBlocks, replaceAll = true)
-                snap.settings?.let { repository.saveSettings(it) }
-                pendingChangesFlow.value = 0
-            } else {
-                // First sign-in on this account: upload existing local Room records to Firestore
-                pushLocalSnapshotToCloud(silent = true)
+    /** Downloads the cloud copy first and then uploads only what was changed on this phone. */
+    private suspend fun syncWithCloud(): Boolean {
+        val sync = firestoreSync ?: return false
+        val uid = currentUserId?.takeIf { it.isNotBlank() } ?: return false
+        return syncMutex.withLock {
+            isSyncingFlow.value = true
+            try {
+                val snapshot = sync.fetchAll(uid).getOrElse { err ->
+                    cloudErrorFlow.value = err.message ?: "No se pudo conectar con la nube."
+                    return@withLock false
+                }
+                repository.applyCloudSnapshot(snapshot)
+                hasCloudCopy = true
+                if (listenerJobs.isEmpty() || listenerJobs.any { !it.isActive }) startCloudListeners(uid)
+                uploadPending(sync)
+            } finally {
+                isSyncingFlow.value = false
             }
-        }.onFailure { err ->
-            cloudErrorFlow.value = err.message ?: "No se pudo conectar con la nube."
-            pendingChangesFlow.value = (pendingChangesFlow.value).coerceAtLeast(1)
         }
-        isSyncingFlow.value = false
+    }
+
+    /** Call it holding [syncMutex]. */
+    private suspend fun uploadPending(sync: FirestoreSyncRepository): Boolean {
+        val error = repository.pushPending { change, record ->
+            if (isOnlineFlow.value) sync.push(change, record)
+            else Result.failure(IllegalStateException("Sin conexión"))
+        }
+        cloudErrorFlow.value = error?.let { it.message ?: "Error al sincronizar" }
+        if (error == null) repository.setBackupLabel(backupLabelNow())
+        return error == null
+    }
+
+    private fun backupLabelNow(): String =
+        "Hoy, ${SimpleDateFormat("hh:mm a", Locale.US).format(Date())}"
+
+    /** The edit is already stored and marked as pending; offline, it goes up when the connection returns. */
+    private fun uploadChanges() {
+        val sync = firestoreSync ?: return
+        if (currentUserId.isNullOrBlank() || !isOnlineFlow.value) return
+        viewModelScope.launch {
+            if (hasCloudCopy) syncMutex.withLock { uploadPending(sync) } else syncWithCloud()
+        }
     }
 
     private fun startCloudListeners(uid: String) {
@@ -572,19 +584,19 @@ class BelfosaViewModel(
         }
 
         launchListener("clients", sync.observeClients(uid)) { list ->
-            if (list.isNotEmpty()) repository.upsertClients(list)
+            repository.applyCloudClients(list)
         }
         launchListener("services", sync.observeServices(uid)) { list ->
-            if (list.isNotEmpty()) repository.upsertServices(list)
+            repository.applyCloudServices(list)
         }
         launchListener("appointments", sync.observeAppointments(uid)) { list ->
-            if (list.isNotEmpty()) repository.upsertAppointments(list)
+            repository.applyCloudAppointments(list)
         }
         launchListener("timeBlocks", sync.observeTimeBlocks(uid)) { list ->
-            repository.upsertTimeBlocks(list, replaceAll = true)
+            repository.applyCloudTimeBlocks(list)
         }
         launchListener("settings", sync.observeSettings(uid)) { remoteSettings ->
-            if (remoteSettings != null) repository.saveSettings(remoteSettings)
+            if (remoteSettings != null) repository.applyCloudSettings(remoteSettings)
         }
     }
 
@@ -611,7 +623,7 @@ class BelfosaViewModel(
     private val syncSnapshot = combine(
         isOnlineFlow,
         isSyncingFlow,
-        pendingChangesFlow,
+        repository.pendingCount,
         cloudErrorFlow
     ) { online, syncing, pending, err ->
         SyncSnapshot(online, syncing, pending, err)
@@ -661,40 +673,6 @@ class BelfosaViewModel(
         initialValue = SalonUiState(userEmail = currentUserEmail)
     )
 
-    private fun markPendingChange() {
-        pendingChangesFlow.value = pendingChangesFlow.value + 1
-    }
-
-    private suspend fun pushLocalSnapshotToCloud(silent: Boolean): Boolean {
-        val sync = firestoreSync ?: return false
-        val clients = repository.getAllClients()
-        val services = repository.getAllServices()
-        val appointments = repository.getAllAppointments()
-        val blocks = repository.getAllTimeBlocks()
-        val settings = repository.getSettings() ?: SalonSettingsEntity()
-        val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
-        val updatedSettings = settings.copy(lastBackupLabel = "Hoy, $timeStr")
-        val result = sync.pushAll(clients, services, appointments, blocks, updatedSettings)
-        return result.fold(
-            onSuccess = { total ->
-                repository.saveSettings(updatedSettings)
-                pendingChangesFlow.value = 0
-                cloudErrorFlow.value = null
-                if (!silent) {
-                    snackbarFlow.value = "Sincronizado en la nube ($total registros protegidos)"
-                }
-                true
-            },
-            onFailure = { err ->
-                cloudErrorFlow.value = err.message ?: "Error al sincronizar"
-                if (!silent) {
-                    snackbarFlow.value = "Guardado en el teléfono; se sincronizará al volver la conexión."
-                }
-                false
-            }
-        )
-    }
-
     fun syncNow(silent: Boolean = false) {
         if (isSyncingFlow.value) return
         if (!isOnlineFlow.value) {
@@ -704,26 +682,26 @@ class BelfosaViewModel(
             return
         }
         viewModelScope.launch {
-            isSyncingFlow.value = true
             if (firestoreSync != null && !currentUserId.isNullOrBlank()) {
-                pushLocalSnapshotToCloud(silent)
+                val synced = syncWithCloud()
+                if (!silent) {
+                    snackbarFlow.value = if (synced) "Sincronizado en la nube"
+                    else "Guardado en el teléfono; se sincronizará al volver la conexión."
+                }
             } else {
-                val timeStr = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
-                repository.saveSettings(uiState.value.settings.copy(lastBackupLabel = "Hoy, $timeStr"))
-                pendingChangesFlow.value = 0
+                repository.setBackupLabel(backupLabelNow())
                 if (!silent) snackbarFlow.value = "Respaldo local verificado."
             }
-            isSyncingFlow.value = false
         }
     }
 
     suspend fun flushBeforeSignOut() {
         stopCloudListeners()
-        if (firestoreSync != null && !currentUserId.isNullOrBlank() && isOnlineFlow.value) {
-            isSyncingFlow.value = true
-            pushLocalSnapshotToCloud(silent = true)
-            isSyncingFlow.value = false
-        }
+        val sync = firestoreSync ?: return
+        // Without a cloud copy to compare with, changes stay queued on this phone for the next sign-in.
+        if (hasCloudCopy && isOnlineFlow.value) syncMutex.withLock { uploadPending(sync) }
+        // Signing in again must compare with the cloud before uploading anything.
+        hasCloudCopy = false
     }
 
     fun exportBackupJson(): String {
@@ -741,36 +719,12 @@ class BelfosaViewModel(
         viewModelScope.launch {
             val parsed = BackupManager.importFromJson(rawJson)
             parsed.onSuccess { payload ->
-                repository.upsertClients(payload.clients)
-                repository.upsertServices(payload.services)
-                repository.upsertAppointments(payload.appointments)
-                repository.upsertTimeBlocks(payload.timeBlocks, replaceAll = true)
-                payload.settings?.let { repository.saveSettings(it) }
-                if (firestoreSync != null && !currentUserId.isNullOrBlank() && isOnlineFlow.value) {
-                    isSyncingFlow.value = true
-                    pushLocalSnapshotToCloud(silent = true)
-                    isSyncingFlow.value = false
-                } else {
-                    markPendingChange()
-                }
+                repository.restoreBackup(payload)
+                uploadChanges()
                 snackbarFlow.value = "Copia restaurada (${payload.totalRecords} registros)"
             }.onFailure {
                 val brand = uiState.value.settings.businessName.ifBlank { "este estudio" }
                 snackbarFlow.value = "El archivo seleccionado no es un respaldo válido de $brand."
-            }
-        }
-    }
-
-    private fun syncEntityAsync(block: suspend (FirestoreSyncRepository) -> Result<Unit>) {
-        val sync = firestoreSync ?: return
-        if (currentUserId.isNullOrBlank() || !isOnlineFlow.value) {
-            markPendingChange()
-            return
-        }
-        viewModelScope.launch {
-            val result = block(sync)
-            if (result.isFailure) {
-                markPendingChange()
             }
         }
     }
@@ -834,7 +788,6 @@ class BelfosaViewModel(
         }
 
         viewModelScope.launch {
-            val savedEntity: AppointmentEntity
             val id = if (existingId != null && existingId > 0L) {
                 val existing = uiState.value.appointments.firstOrNull { it.id == existingId }
                 val updated = (existing ?: AppointmentEntity(id = existingId, clientId = clientId, serviceId = serviceId, dateIso = dateIso, startHour = hour, startMinute = minute, durationMinutes = durationMinutes, price = price))
@@ -850,7 +803,6 @@ class BelfosaViewModel(
                         notes = notes.trim()
                     )
                 repository.updateAppointment(updated)
-                savedEntity = updated
                 existingId
             } else {
                 val toInsert = AppointmentEntity(
@@ -865,13 +817,11 @@ class BelfosaViewModel(
                     paymentStatus = PaymentStatus.PENDIENTE.name,
                     notes = notes.trim()
                 )
-                val newId = repository.addAppointment(toInsert)
-                savedEntity = toInsert.copy(id = newId)
-                newId
+                repository.addAppointment(toInsert)
             }
             lastConfirmedFlow.value = id
             selectedDateFlow.value = dateIso
-            syncEntityAsync { it.upsertAppointment(savedEntity) }
+            uploadChanges()
             onSaved(id)
         }
     }
@@ -880,7 +830,7 @@ class BelfosaViewModel(
         viewModelScope.launch {
             val updated = appointment.copy(status = status.name)
             repository.updateAppointment(updated)
-            syncEntityAsync { it.upsertAppointment(updated) }
+            uploadChanges()
             snackbarFlow.value = "Cita marcada como ${status.label.lowercase()}"
         }
     }
@@ -897,7 +847,7 @@ class BelfosaViewModel(
                 }
             )
             repository.updateAppointment(updated)
-            syncEntityAsync { it.upsertAppointment(updated) }
+            uploadChanges()
             snackbarFlow.value = "Pago registrado (${method.label})"
         }
     }
@@ -927,7 +877,7 @@ class BelfosaViewModel(
                     isDemo = false
                 )
                 val id = repository.addClient(entity)
-                syncEntityAsync { it.upsertClient(entity.copy(id = id)) }
+                uploadChanges()
                 snackbarFlow.value = "Clienta agregada correctamente"
                 onCreated?.invoke(id)
             }.onFailure { err ->
@@ -958,7 +908,7 @@ class BelfosaViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.updateClient(cleaned)
-                syncEntityAsync { it.upsertClient(cleaned) }
+                uploadChanges()
                 snackbarFlow.value = "Clienta actualizada correctamente"
                 onUpdated?.invoke()
             }.onFailure { err ->
@@ -977,24 +927,20 @@ class BelfosaViewModel(
             runCatching {
                 val realCount = repository.countRealAppointmentsForClient(client.id)
                 if (client.isDemo && realCount == 0) {
-                    val linkedDemoApptIds = repository.getAllAppointments()
-                        .filter { it.clientId == client.id && it.isDemo }
-                        .map { it.id }
                     repository.deleteDemoAppointmentsForClient(client.id)
                     repository.deleteClient(client)
-                    linkedDemoApptIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
-                    syncEntityAsync { it.deleteClient(client.id) }
+                    uploadChanges()
                     snackbarFlow.value = "Clienta de demostración eliminada sin afectar datos reales."
                     onCompleted?.invoke(false)
                 } else if (realCount > 0) {
                     val archived = client.copy(isArchived = true)
                     repository.updateClient(archived)
-                    syncEntityAsync { it.upsertClient(archived) }
+                    uploadChanges()
                     snackbarFlow.value = "Clienta archivada. Se conservaron $realCount cita(s) e historial de pagos."
                     onCompleted?.invoke(true)
                 } else {
                     repository.deleteClient(client)
-                    syncEntityAsync { it.deleteClient(client.id) }
+                    uploadChanges()
                     snackbarFlow.value = "Clienta eliminada permanentemente"
                     onCompleted?.invoke(false)
                 }
@@ -1009,7 +955,7 @@ class BelfosaViewModel(
             runCatching {
                 val restored = client.copy(isArchived = false)
                 repository.updateClient(restored)
-                syncEntityAsync { it.upsertClient(restored) }
+                uploadChanges()
                 snackbarFlow.value = "Clienta reactivada correctamente"
                 onRestored?.invoke()
             }.onFailure { err ->
@@ -1020,17 +966,14 @@ class BelfosaViewModel(
 
     fun saveService(service: ServiceEntity) {
         viewModelScope.launch {
-            val synced = if (service.id == 0L) {
-                val toInsert = service.copy(isDemo = false)
-                val newId = repository.addService(toInsert)
+            if (service.id == 0L) {
+                repository.addService(service.copy(isDemo = false))
                 snackbarFlow.value = "Servicio agregado"
-                toInsert.copy(id = newId)
             } else {
                 repository.updateService(service)
                 snackbarFlow.value = "Servicio actualizado"
-                service
             }
-            syncEntityAsync { it.upsertService(synced) }
+            uploadChanges()
         }
     }
 
@@ -1039,22 +982,18 @@ class BelfosaViewModel(
             runCatching {
                 val realCount = repository.countRealAppointmentsForService(service.id)
                 if (service.isDemo && realCount == 0) {
-                    val linkedDemoApptIds = repository.getAllAppointments()
-                        .filter { it.serviceId == service.id && it.isDemo }
-                        .map { it.id }
                     repository.deleteDemoAppointmentsForService(service.id)
                     repository.deleteService(service)
-                    linkedDemoApptIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
-                    syncEntityAsync { it.deleteService(service.id) }
+                    uploadChanges()
                     snackbarFlow.value = "Servicio de demostración eliminado sin afectar datos reales."
                 } else if (realCount > 0) {
                     val deactivated = service.copy(isActive = false)
                     repository.updateService(deactivated)
-                    syncEntityAsync { it.upsertService(deactivated) }
+                    uploadChanges()
                     snackbarFlow.value = "Servicio desactivado para proteger $realCount cita(s) reales."
                 } else {
                     repository.deleteService(service)
-                    syncEntityAsync { it.deleteService(service.id) }
+                    uploadChanges()
                     snackbarFlow.value = "Servicio eliminado"
                 }
             }.onFailure { err ->
@@ -1071,7 +1010,7 @@ class BelfosaViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.deleteAppointment(appointment)
-                syncEntityAsync { it.deleteAppointment(appointment.id) }
+                uploadChanges()
                 snackbarFlow.value = "Cita de demostración eliminada."
                 onDeleted?.invoke()
             }.onFailure { err ->
@@ -1094,10 +1033,7 @@ class BelfosaViewModel(
                 val result = repository.deleteAllDemoRecords()
 
                 // 3. Mirror deletions to Firestore if connected
-                result.deletedAppointmentIds.forEach { id -> syncEntityAsync { it.deleteAppointment(id) } }
-                result.deletedTimeBlockIds.forEach { id -> syncEntityAsync { it.deleteTimeBlock(id) } }
-                result.deletedClientIds.forEach { id -> syncEntityAsync { it.deleteClient(id) } }
-                result.deletedServiceIds.forEach { id -> syncEntityAsync { it.deleteService(id) } }
+                uploadChanges()
 
                 snackbarFlow.value = if (result.totalDeleted > 0) {
                     val backupNote = if (!backupLocation.isNullOrBlank()) " (respaldo guardado)" else ""
@@ -1124,8 +1060,8 @@ class BelfosaViewModel(
                 isFullDay = isFullDay,
                 isDemo = false
             )
-            val id = repository.addTimeBlock(entity)
-            syncEntityAsync { it.upsertTimeBlock(entity.copy(id = id)) }
+            repository.addTimeBlock(entity)
+            uploadChanges()
             snackbarFlow.value = "Bloqueo guardado"
         }
     }
@@ -1133,7 +1069,7 @@ class BelfosaViewModel(
     fun deleteTimeBlock(block: TimeBlockEntity) {
         viewModelScope.launch {
             repository.deleteTimeBlock(block)
-            syncEntityAsync { it.deleteTimeBlock(block.id) }
+            uploadChanges()
             snackbarFlow.value = "Bloqueo eliminado"
         }
     }
@@ -1154,7 +1090,7 @@ class BelfosaViewModel(
                 val current = repository.getSettings() ?: uiState.value.settings
                 val updated = current.copy(businessName = cleanName)
                 repository.saveSettings(updated)
-                syncEntityAsync { it.upsertSettings(updated) }
+                uploadChanges()
                 val msg = "Nombre del negocio actualizado a \"$cleanName\""
                 snackbarFlow.value = msg
                 onResult?.invoke(true, msg)
@@ -1176,7 +1112,7 @@ class BelfosaViewModel(
         viewModelScope.launch {
             runCatching {
                 repository.saveSettings(cleaned)
-                syncEntityAsync { it.upsertSettings(cleaned) }
+                uploadChanges()
                 snackbarFlow.value = message
             }.onFailure { err ->
                 snackbarFlow.value = err.message ?: "No se pudo guardar la configuración"

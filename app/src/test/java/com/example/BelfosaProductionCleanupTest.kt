@@ -53,7 +53,7 @@ class BelfosaProductionCleanupTest {
 
     private fun openDatabase() {
         db = Room.databaseBuilder(context, BelfosaDatabase::class.java, dbFile.absolutePath)
-            .addMigrations(BelfosaDatabase.MIGRATION_1_2, BelfosaDatabase.MIGRATION_2_3)
+            .addMigrations(BelfosaDatabase.MIGRATION_1_2, BelfosaDatabase.MIGRATION_2_3, BelfosaDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         repo = BelfosaRepository(db.dao())
@@ -298,7 +298,7 @@ class BelfosaProductionCleanupTest {
         helper.close()
 
         val migratedDb = Room.databaseBuilder(context, BelfosaDatabase::class.java, migFile.absolutePath)
-            .addMigrations(BelfosaDatabase.MIGRATION_2_3)
+            .addMigrations(BelfosaDatabase.MIGRATION_2_3, BelfosaDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         try {
