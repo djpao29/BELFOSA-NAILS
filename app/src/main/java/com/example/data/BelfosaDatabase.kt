@@ -15,9 +15,10 @@ import kotlinx.coroutines.withContext
         ServiceEntity::class,
         AppointmentEntity::class,
         TimeBlockEntity::class,
-        SalonSettingsEntity::class
+        SalonSettingsEntity::class,
+        PendingChangeEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BelfosaDatabase : RoomDatabase() {
@@ -46,6 +47,22 @@ abstract class BelfosaDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS `pending_changes` (`kind` TEXT NOT NULL, `recordId` INTEGER NOT NULL, `version` INTEGER NOT NULL, `onlyIfMissing` INTEGER NOT NULL, PRIMARY KEY(`kind`, `recordId`))")
+                // Older versions did not remember what was left to upload, so no record may be dropped yet.
+                mapOf(
+                    SyncKind.CLIENTS to "clients",
+                    SyncKind.SERVICES to "services",
+                    SyncKind.APPOINTMENTS to "appointments",
+                    SyncKind.TIME_BLOCKS to "time_blocks",
+                    SyncKind.SETTINGS to "salon_settings"
+                ).forEach { (kind, table) ->
+                    db.execSQL("INSERT INTO pending_changes (kind, recordId, version, onlyIfMissing) SELECT '$kind', id, 0, 1 FROM $table")
+                }
+            }
+        }
+
         fun getInstance(context: Context, accountKey: String = "default"): BelfosaDatabase {
             val safeKey = sanitizeDbKey(accountKey)
             val dbName = if (safeKey == "default") "belfosa_nails.db" else "belfosa_nails_$safeKey.db"
@@ -54,7 +71,7 @@ abstract class BelfosaDatabase : RoomDatabase() {
                     context.applicationContext,
                     BelfosaDatabase::class.java,
                     dbName
-                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instances[dbName] = it }
             }
@@ -83,6 +100,7 @@ object SeedData {
         // 1 demo client (clearly flagged with isDemo = true; zero fake historical totals/phones)
         val demoClientId = dao.insertClient(
             ClientEntity(
+                id = newRecordId(),
                 name = "Clienta de ejemplo",
                 phone = "",
                 notes = "Registro de DEMOSTRACIÓN para conocer la ficha de clientas. Puedes eliminarlo cuando desees.",
@@ -98,6 +116,7 @@ object SeedData {
         // 1 demo service (clearly flagged with isDemo = true)
         val demoServiceId = dao.insertService(
             ServiceEntity(
+                id = newRecordId(),
                 name = "Servicio de ejemplo",
                 durationMinutes = 60,
                 price = 1200,
@@ -110,6 +129,7 @@ object SeedData {
         // 1 demo appointment with sample payment status (excluded from real revenue & stats)
         dao.insertAppointment(
             AppointmentEntity(
+                id = newRecordId(),
                 clientId = demoClientId,
                 serviceId = demoServiceId,
                 dateIso = todayIso,

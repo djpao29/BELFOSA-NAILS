@@ -7,11 +7,14 @@ import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.MetadataChanges
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -43,7 +46,9 @@ class FirestoreSyncRepository(
         val path = "users/$uid/clients"
         emitAll(
             userRoot(uid).collection("clients")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
+                // The phone cache can be incomplete: only the server knows what was deleted.
+                .filter { !it.metadata.isFromCache }
                 .map { snap ->
                     snap.toObjects(FirestoreClient::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .map { it.toEntity() }
@@ -63,7 +68,9 @@ class FirestoreSyncRepository(
         val path = "users/$uid/services"
         emitAll(
             userRoot(uid).collection("services")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
+                // The phone cache can be incomplete: only the server knows what was deleted.
+                .filter { !it.metadata.isFromCache }
                 .map { snap ->
                     snap.toObjects(FirestoreService::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .map { it.toEntity() }
@@ -83,7 +90,9 @@ class FirestoreSyncRepository(
         val path = "users/$uid/appointments"
         emitAll(
             userRoot(uid).collection("appointments")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
+                // The phone cache can be incomplete: only the server knows what was deleted.
+                .filter { !it.metadata.isFromCache }
                 .map { snap ->
                     snap.toObjects(FirestoreAppointment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .map { it.toEntity() }
@@ -103,7 +112,9 @@ class FirestoreSyncRepository(
         val path = "users/$uid/timeBlocks"
         emitAll(
             userRoot(uid).collection("timeBlocks")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
+                // The phone cache can be incomplete: only the server knows what was deleted.
+                .filter { !it.metadata.isFromCache }
                 .map { snap ->
                     snap.toObjects(FirestoreTimeBlock::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                         .map { it.toEntity() }
@@ -123,7 +134,9 @@ class FirestoreSyncRepository(
         val path = "users/$uid/settings/salon"
         emitAll(
             userRoot(uid).collection("settings").document("salon")
-                .snapshots()
+                .snapshots(MetadataChanges.INCLUDE)
+                // The phone cache can be incomplete: only the server knows what was deleted.
+                .filter { !it.metadata.isFromCache }
                 .map { snap ->
                     if (!snap.exists()) null
                     else snap.toObject(FirestoreSalonSettings::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
@@ -140,129 +153,60 @@ class FirestoreSyncRepository(
         )
     }
 
-    private suspend fun upsertDoc(
-        docRef: DocumentReference,
-        createPayload: Map<String, Any>,
-        updatePayload: Map<String, Any>
-    ): Result<Unit> {
+    /**
+     * Uploads one pending change; a null [record] deletes the document. It runs in a transaction
+     * because Firestore fails it when offline, instead of keeping the write to send an old copy later.
+     */
+    suspend fun push(change: PendingChangeEntity, record: Any?): Result<Unit> {
+        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
+        val docId = if (change.kind == SyncKind.SETTINGS) "salon" else change.recordId.toString()
+        val ref = userRoot(uid).collection(change.kind).document(docId)
         return try {
-            val snap = docRef.get().await()
-            if (snap.exists()) {
-                docRef.update(updatePayload).await()
-            } else {
-                docRef.set(createPayload).await()
-            }
+            db.runTransaction { tx ->
+                if (record == null) {
+                    tx.delete(ref)
+                } else if (tx.get(ref).exists()) {
+                    tx.update(ref, record.toFirestoreMap(null))
+                } else {
+                    tx.set(ref, record.toFirestoreMap(uid))
+                }
+                true
+            }.await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, docRef.path)
+            handleFirestoreError(e, if (record == null) OperationType.DELETE else OperationType.WRITE, ref.path)
             Result.failure(e)
         }
     }
 
-    suspend fun upsertClient(client: ClientEntity): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("clients").document(client.id.toString())
-        return upsertDoc(ref, client.toFirestoreCreateMap(uid), client.toFirestoreUpdateMap())
-    }
-
-    suspend fun deleteClient(clientId: Long): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("clients").document(clientId.toString())
-        return try {
-            ref.delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, ref.path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun upsertService(service: ServiceEntity): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("services").document(service.id.toString())
-        return upsertDoc(ref, service.toFirestoreCreateMap(uid), service.toFirestoreUpdateMap())
-    }
-
-    suspend fun deleteService(serviceId: Long): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("services").document(serviceId.toString())
-        return try {
-            ref.delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, ref.path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun upsertAppointment(appointment: AppointmentEntity): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("appointments").document(appointment.id.toString())
-        return upsertDoc(ref, appointment.toFirestoreCreateMap(uid), appointment.toFirestoreUpdateMap())
-    }
-
-    suspend fun deleteAppointment(appointmentId: Long): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("appointments").document(appointmentId.toString())
-        return try {
-            ref.delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, ref.path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun upsertTimeBlock(block: TimeBlockEntity): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("timeBlocks").document(block.id.toString())
-        return upsertDoc(ref, block.toFirestoreCreateMap(uid), block.toFirestoreUpdateMap())
-    }
-
-    suspend fun deleteTimeBlock(blockId: Long): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("timeBlocks").document(blockId.toString())
-        return try {
-            ref.delete().await()
-            Result.success(Unit)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.DELETE, ref.path)
-            Result.failure(e)
-        }
-    }
-
-    suspend fun upsertSettings(settings: SalonSettingsEntity): Result<Unit> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        val ref = userRoot(uid).collection("settings").document("salon")
-        return upsertDoc(ref, settings.toFirestoreCreateMap(uid), settings.toFirestoreUpdateMap())
+    /** With [createFor] returns the full new document; without it, only the editable fields. */
+    private fun Any.toFirestoreMap(createFor: String?): Map<String, Any> = when (this) {
+        is ClientEntity -> createFor?.let { toFirestoreCreateMap(it) } ?: toFirestoreUpdateMap()
+        is ServiceEntity -> createFor?.let { toFirestoreCreateMap(it) } ?: toFirestoreUpdateMap()
+        is AppointmentEntity -> createFor?.let { toFirestoreCreateMap(it) } ?: toFirestoreUpdateMap()
+        is TimeBlockEntity -> createFor?.let { toFirestoreCreateMap(it) } ?: toFirestoreUpdateMap()
+        is SalonSettingsEntity -> createFor?.let { toFirestoreCreateMap(it) } ?: toFirestoreUpdateMap()
+        else -> error("Tipo sin sincronización: ${this::class.java.simpleName}")
     }
 
     suspend fun fetchAll(uid: String): Result<CloudSalonSnapshot> {
         return try {
             val root = userRoot(uid)
-            val clients = root.collection("clients").get().await()
+            val clients = root.collection("clients").get(Source.SERVER).await()
                 .toObjects(FirestoreClient::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 .map { it.toEntity() }
-            val services = root.collection("services").get().await()
+            val services = root.collection("services").get(Source.SERVER).await()
                 .toObjects(FirestoreService::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 .map { it.toEntity() }
-            val appointments = root.collection("appointments").get().await()
+            val appointments = root.collection("appointments").get(Source.SERVER).await()
                 .toObjects(FirestoreAppointment::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 .map { it.toEntity() }
-            val blocks = root.collection("timeBlocks").get().await()
+            val blocks = root.collection("timeBlocks").get(Source.SERVER).await()
                 .toObjects(FirestoreTimeBlock::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                 .map { it.toEntity() }
-            val settingsSnap = root.collection("settings").document("salon").get().await()
+            val settingsSnap = root.collection("settings").document("salon").get(Source.SERVER).await()
             val settings = if (settingsSnap.exists()) {
                 settingsSnap.toObject(FirestoreSalonSettings::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
                     ?.toEntity()
@@ -273,43 +217,6 @@ class FirestoreSyncRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.GET, "users/$uid")
-            Result.failure(e)
-        }
-    }
-
-    suspend fun pushAll(
-        clients: List<ClientEntity>,
-        services: List<ServiceEntity>,
-        appointments: List<AppointmentEntity>,
-        blocks: List<TimeBlockEntity>,
-        settings: SalonSettingsEntity
-    ): Result<Int> {
-        val uid = runCatching { requireUserId() }.getOrElse { return Result.failure(it) }
-        return try {
-            var count = 0
-            clients.filter { it.id > 0L }.forEach {
-                upsertClient(it).getOrThrow()
-                count++
-            }
-            services.filter { it.id > 0L }.forEach {
-                upsertService(it).getOrThrow()
-                count++
-            }
-            appointments.filter { it.id > 0L }.forEach {
-                upsertAppointment(it).getOrThrow()
-                count++
-            }
-            blocks.filter { it.id > 0L }.forEach {
-                upsertTimeBlock(it).getOrThrow()
-                count++
-            }
-            upsertSettings(settings).getOrThrow()
-            count++
-            Result.success(count)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.WRITE, "users/$uid")
             Result.failure(e)
         }
     }

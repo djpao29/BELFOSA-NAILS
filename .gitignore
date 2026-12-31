@@ -20,3 +20,4 @@ debug.keystore
 *-debug.log
 
 /pwa/dist
+/pwa/node_modules
