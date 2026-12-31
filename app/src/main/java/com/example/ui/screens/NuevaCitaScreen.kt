@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -27,11 +28,13 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AccessTime
 import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -70,9 +73,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.example.data.AppointmentStatus
 import com.example.ui.components.ContextualHeader
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
@@ -89,6 +95,7 @@ import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnFueraHorario
 import com.example.ui.theme.OnOcupadoContainer
 import com.example.ui.theme.OnPendienteContainer
+import com.example.ui.theme.Pendiente
 import com.example.ui.theme.PendienteContainer
 import com.example.util.formatRD
 import com.example.util.formatShortDateEs
@@ -121,6 +128,7 @@ fun NuevaCitaScreen(
         durationMinutes: Int,
         price: Int,
         notes: String,
+        status: AppointmentStatus,
         allowOutsideHoursOverride: Boolean
     ) -> Unit,
     onBack: () -> Unit
@@ -177,6 +185,13 @@ fun NuevaCitaScreen(
         mutableIntStateOf(existingAppt?.startMinute ?: if (initialMinute >= 0) initialMinute else 0)
     }
     var notes by rememberSaveable { mutableStateOf(existingAppt?.notes ?: "") }
+    var selectedStatusName by rememberSaveable {
+        mutableStateOf(existingAppt?.status ?: AppointmentStatus.CONFIRMADA.name)
+    }
+    val selectedStatus = remember(selectedStatusName) {
+        runCatching { AppointmentStatus.valueOf(selectedStatusName) }.getOrDefault(AppointmentStatus.CONFIRMADA)
+    }
+    val isCancelledStatus = selectedStatus == AppointmentStatus.CANCELADA
     val suggestedCandidates = remember {
         setOf(9 to 0, 10 to 0, 11 to 30, 14 to 0, 15 to 0, 16 to 30, 17 to 30, 18 to 30)
     }
@@ -291,10 +306,13 @@ fun NuevaCitaScreen(
     var showDatePicker by remember { mutableStateOf(false) }
     var showQuickAddClient by remember { mutableStateOf(false) }
 
-    val canSubmit = selectedClient != null && selectedService != null && validation.isValid && manualFieldsValid
+    val canSubmit = selectedClient != null &&
+        selectedService != null &&
+        manualFieldsValid &&
+        (isCancelledStatus || validation.isValid)
 
     fun submitBooking() {
-        if (selectedClient != null && selectedService != null && validation.isValid) {
+        if (canSubmit && selectedClient != null && selectedService != null) {
             onConfirmBooking(
                 existingAppt?.id,
                 selectedClient.id,
@@ -305,7 +323,8 @@ fun NuevaCitaScreen(
                 durationMinutes,
                 price,
                 notes,
-                useManualTime && adminOverrideEnabled && validation.requiresAdminOverride
+                selectedStatus,
+                !isCancelledStatus && useManualTime && adminOverrideEnabled && validation.requiresAdminOverride
             )
         }
     }
@@ -802,21 +821,26 @@ fun NuevaCitaScreen(
 
                     // Unified live validation feedback banner
                     val bannerBg = when {
+                        isCancelledStatus -> OcupadoContainer
                         validation.isValid && !validation.requiresAdminOverride -> DisponibleContainer
                         validation.requiresAdminOverride -> PendienteContainer
                         else -> OcupadoContainer
                     }
                     val bannerFg = when {
+                        isCancelledStatus -> OnOcupadoContainer
                         validation.isValid && !validation.requiresAdminOverride -> OnDisponibleContainer
                         validation.requiresAdminOverride -> OnPendienteContainer
                         else -> OnOcupadoContainer
                     }
                     val bannerIcon = when {
+                        isCancelledStatus -> Icons.Outlined.Cancel
                         validation.isValid && !validation.requiresAdminOverride -> Icons.Outlined.CheckCircle
                         validation.requiresAdminOverride -> Icons.Outlined.WarningAmber
                         else -> Icons.Outlined.ErrorOutline
                     }
                     val bannerText = when {
+                        isCancelledStatus ->
+                            "La cita se guardará como cancelada y no bloqueará el horario (${formatTimeRange12h(selectedHour, selectedMinute, durationMinutes)})."
                         validation.isValid && !validation.requiresAdminOverride ->
                             "Horario disponible: ${formatTimeRange12h(selectedHour, selectedMinute, durationMinutes)} ($durationMinutes min)"
                         else -> validation.message ?: "Este horario no está disponible."
@@ -851,7 +875,7 @@ fun NuevaCitaScreen(
 
                             // Admin override ONLY in manual mode and ONLY for outside hours / non-working day / full-day block
                             // NEVER shown for overlapping appointments or breaks!
-                            if (useManualTime && validation.requiresAdminOverride) {
+                            if (!isCancelledStatus && useManualTime && validation.requiresAdminOverride) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -869,6 +893,104 @@ fun NuevaCitaScreen(
                                         colors = SwitchDefaults.colors(checkedTrackColor = LightPrimary),
                                         modifier = Modifier.testTag("admin_override_switch")
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Appointment status selector
+            item {
+                Column(
+                    modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Estado de la cita",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val statusRows = listOf(
+                        listOf(AppointmentStatus.CONFIRMADA, AppointmentStatus.PENDIENTE),
+                        listOf(AppointmentStatus.COMPLETADA, AppointmentStatus.CANCELADA)
+                    )
+                    statusRows.forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { statusOption ->
+                                val isSelected = selectedStatus == statusOption
+                                val (accentColor, containerColor, onContainerColor, icon, helperText) = when (statusOption) {
+                                    AppointmentStatus.CONFIRMADA -> StatusOptionStyle(
+                                        accent = Disponible,
+                                        container = DisponibleContainer,
+                                        onContainer = OnDisponibleContainer,
+                                        icon = Icons.Outlined.CheckCircle,
+                                        subtitle = "Reserva confirmada"
+                                    )
+                                    AppointmentStatus.PENDIENTE -> StatusOptionStyle(
+                                        accent = Pendiente,
+                                        container = PendienteContainer,
+                                        onContainer = OnPendienteContainer,
+                                        icon = Icons.Outlined.Schedule,
+                                        subtitle = "Por confirmar"
+                                    )
+                                    AppointmentStatus.COMPLETADA -> StatusOptionStyle(
+                                        accent = LightPrimary,
+                                        container = LightPrimaryContainer,
+                                        onContainer = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        icon = Icons.Outlined.TaskAlt,
+                                        subtitle = "Atendida"
+                                    )
+                                    AppointmentStatus.CANCELADA -> StatusOptionStyle(
+                                        accent = Ocupado,
+                                        container = OcupadoContainer,
+                                        onContainer = OnOcupadoContainer,
+                                        icon = Icons.Outlined.Cancel,
+                                        subtitle = "Libera el horario"
+                                    )
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = if (isSelected) containerColor else LightSurface,
+                                    border = BorderStroke(
+                                        width = if (isSelected) 1.5.dp else 1.dp,
+                                        color = if (isSelected) accentColor else LightOutlineVariant
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 56.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { selectedStatusName = statusOption.name }
+                                        .semantics { selected = isSelected }
+                                        .testTag("booking_status_${statusOption.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column {
+                                            Text(
+                                                text = statusOption.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                color = if (isSelected) onContainerColor else MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = helperText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (isSelected) onContainerColor.copy(alpha = 0.85f) else MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -915,7 +1037,7 @@ fun NuevaCitaScreen(
                 ) {
                     Button(
                         onClick = {
-                            if (useManualTime && adminOverrideEnabled && validation.requiresAdminOverride) {
+                            if (!isCancelledStatus && useManualTime && adminOverrideEnabled && validation.requiresAdminOverride) {
                                 showOutsideHoursConfirmDialog = true
                             } else {
                                 submitBooking()
@@ -930,10 +1052,23 @@ fun NuevaCitaScreen(
                             .height(52.dp)
                             .testTag("booking_confirm_button")
                     ) {
-                        Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            imageVector = when (selectedStatus) {
+                                AppointmentStatus.CANCELADA -> Icons.Outlined.Cancel
+                                AppointmentStatus.PENDIENTE -> Icons.Outlined.Schedule
+                                AppointmentStatus.COMPLETADA -> Icons.Outlined.TaskAlt
+                                AppointmentStatus.CONFIRMADA -> Icons.Outlined.CheckCircle
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Spacer(modifier = Modifier.size(8.dp))
                         Text(
-                            text = if (existingAppt != null) "Guardar cambios" else "Confirmar cita",
+                            text = when {
+                                existingAppt != null -> "Guardar cambios"
+                                selectedStatus == AppointmentStatus.CONFIRMADA -> "Confirmar cita"
+                                else -> "Guardar cita"
+                            },
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
@@ -1149,3 +1284,11 @@ fun ClientFormDialog(
         }
     )
 }
+
+private data class StatusOptionStyle(
+    val accent: Color,
+    val container: Color,
+    val onContainer: Color,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val subtitle: String
+)

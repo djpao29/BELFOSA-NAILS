@@ -811,23 +811,26 @@ class BelfosaViewModel(
         durationMinutes: Int,
         price: Int,
         notes: String,
+        status: AppointmentStatus = AppointmentStatus.CONFIRMADA,
         allowOutsideHoursOverride: Boolean = false,
         onError: ((String) -> Unit)? = null,
         onSaved: (Long) -> Unit
     ) {
-        val validation = uiState.value.validateSlotForDate(
-            dateIso = dateIso,
-            hour = hour,
-            minute = minute,
-            serviceDurationMinutes = durationMinutes,
-            excludeAppointmentId = existingId?.takeIf { it > 0L },
-            allowOutsideHoursOverride = allowOutsideHoursOverride
-        )
-        if (!validation.isValid) {
-            val msg = validation.message ?: "El horario seleccionado no está disponible."
-            snackbarFlow.value = msg
-            onError?.invoke(msg)
-            return
+        if (status != AppointmentStatus.CANCELADA) {
+            val validation = uiState.value.validateSlotForDate(
+                dateIso = dateIso,
+                hour = hour,
+                minute = minute,
+                serviceDurationMinutes = durationMinutes,
+                excludeAppointmentId = existingId?.takeIf { it > 0L },
+                allowOutsideHoursOverride = allowOutsideHoursOverride
+            )
+            if (!validation.isValid) {
+                val msg = validation.message ?: "El horario seleccionado no está disponible."
+                snackbarFlow.value = msg
+                onError?.invoke(msg)
+                return
+            }
         }
 
         viewModelScope.launch {
@@ -843,6 +846,7 @@ class BelfosaViewModel(
                         startMinute = minute,
                         durationMinutes = durationMinutes,
                         price = price,
+                        status = status.name,
                         notes = notes.trim()
                     )
                 repository.updateAppointment(updated)
@@ -857,7 +861,7 @@ class BelfosaViewModel(
                     startMinute = minute,
                     durationMinutes = durationMinutes,
                     price = price,
-                    status = AppointmentStatus.CONFIRMADA.name,
+                    status = status.name,
                     paymentStatus = PaymentStatus.PENDIENTE.name,
                     notes = notes.trim()
                 )

@@ -63,6 +63,7 @@ import com.example.ui.components.AppointmentStatusBadge
 import com.example.ui.components.ClientAvatar
 import com.example.ui.components.ContextualHeader
 import com.example.ui.components.DemoBadge
+import com.example.ui.components.WhatsAppReminderButton
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.LightOutlineVariant
@@ -79,6 +80,7 @@ import com.example.util.formatRD
 import com.example.util.formatReceiptText
 import com.example.util.formatShortDateEs
 import com.example.util.formatTimeRange12h
+import com.example.util.launchWhatsAppReminder
 import com.example.viewmodel.AppointmentDetailItem
 
 @Composable
@@ -90,7 +92,8 @@ fun DetalleCitaScreen(
     onOpenClient: (Long) -> Unit,
     onUpdateStatus: (AppointmentEntity, AppointmentStatus) -> Unit,
     onRegisterPayment: (AppointmentEntity, PaymentMethod) -> Unit,
-    onDeleteDemoAppointment: (AppointmentEntity, onDeleted: () -> Unit) -> Unit = { _, _ -> }
+    onDeleteDemoAppointment: (AppointmentEntity, onDeleted: () -> Unit) -> Unit = { _, _ -> },
+    onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var showPaymentDialog by remember { mutableStateOf(false) }
@@ -305,6 +308,19 @@ fun DetalleCitaScreen(
                             style = MaterialTheme.typography.labelLarge
                         )
                     }
+
+                    WhatsAppReminderButton(
+                        onClick = {
+                            launchWhatsAppReminder(
+                                context = context,
+                                businessName = businessName,
+                                item = item,
+                                onFeedback = onShowMessage
+                            )
+                        },
+                        label = "Enviar recordatorio por WhatsApp",
+                        testTag = "detail_whatsapp_button"
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

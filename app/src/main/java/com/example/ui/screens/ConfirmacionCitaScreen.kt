@@ -43,6 +43,7 @@ import com.example.data.PaymentMethod
 import com.example.data.PaymentStatus
 import com.example.ui.components.AppointmentStatusBadge
 import com.example.ui.components.DemoBadge
+import com.example.ui.components.WhatsAppReminderButton
 import com.example.ui.theme.Disponible
 import com.example.ui.theme.DisponibleContainer
 import com.example.ui.theme.LightOutlineVariant
@@ -54,6 +55,7 @@ import com.example.util.formatCompactDateEs
 import com.example.util.formatRD
 import com.example.util.formatReceiptText
 import com.example.util.formatTime12h
+import com.example.util.launchWhatsAppReminder
 import com.example.viewmodel.AppointmentDetailItem
 
 @Composable
@@ -61,7 +63,8 @@ fun ConfirmacionCitaScreen(
     businessName: String,
     item: AppointmentDetailItem?,
     onViewInAgenda: () -> Unit,
-    onGoHome: () -> Unit
+    onGoHome: () -> Unit,
+    onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
 
@@ -168,6 +171,18 @@ fun ConfirmacionCitaScreen(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (item != null) {
+                WhatsAppReminderButton(
+                    onClick = {
+                        launchWhatsAppReminder(
+                            context = context,
+                            businessName = businessName,
+                            item = item,
+                            onFeedback = onShowMessage
+                        )
+                    },
+                    label = "Enviar recordatorio por WhatsApp",
+                    testTag = "confirm_whatsapp_button"
+                )
                 OutlinedButton(
                     onClick = {
                         val status = runCatching { AppointmentStatus.valueOf(item.appointment.status).label }

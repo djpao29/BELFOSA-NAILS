@@ -4,28 +4,101 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#76565D">
-  <meta name="description" content="Sistema de gestión de citas, clientas, servicios e ingresos para BELFOSA NAILS.">
+  <meta name="description" content="Sistema de gestión de citas, clientas, servicios e ingresos para BELFOSA NAILS con inicio de sesión de Google y sincronización en la nube.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Belfosa Nails">
   <meta name="format-detection" content="telephone=no">
-  <title>Belfosa Nails</title>
+  <title>BELFOSA NAILS — v1.2.0</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
-  <!-- Icono opaco 180x180 para pantalla de inicio en iPhone / iPad -->
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon-180.png">
-  <!-- Pantallas de inicio (Splash Screens) para Safari en iOS -->
   <link rel="apple-touch-startup-image" href="./splash/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="./splash/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="./splash/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="./splash/splash-1125x2436.png" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)">
   <link rel="apple-touch-startup-image" href="./splash/splash-750x1334.png" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait)">
-  <link rel="stylesheet" href="./app.css">
+  <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
-  <div id="app"></div>
-  <noscript>Belfosa Nails necesita JavaScript para funcionar.</noscript>
+  <!-- Vista de autenticación real con Google -->
+  <div id="auth-view" class="auth-wrapper">
+    <main class="shell">
+      <img src="./icons/apple-touch-icon-180.png" alt="BELFOSA NAILS" class="emblem">
+      <h1>BELFOSA NAILS</h1>
+      <p class="subtitle">Inicia sesión con tu cuenta de Google para gestionar tus citas, clientas, servicios e ingresos con sincronización en la nube.</p>
+      <div class="badge" id="status-badge">Verificando estado...</div>
+
+      <button type="button" id="google-signin-btn" class="btn-google">
+        <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+          <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+          <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+          <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+        </svg>
+        <span id="google-signin-label">Continuar con Google</span>
+      </button>
+
+      <div id="auth-error" class="auth-error hidden" role="alert"></div>
+
+      <button type="button" id="install-btn" class="btn-primary hidden" style="margin-top:12px">
+        Instalar BELFOSA NAILS en este dispositivo
+      </button>
+
+      <section class="ios-guide hidden" id="ios-guide" aria-label="Instrucciones para instalar en iPhone">
+        <div class="ios-guide-title" id="ios-guide-title">Instalar en tu iPhone (Safari)</div>
+        <ol class="ios-steps" id="ios-guide-steps">
+          <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha <strong>↑</strong>) en Safari.</li>
+          <li>Selecciona <strong>Añadir a pantalla de inicio</strong>.</li>
+          <li>Confirma con <strong>Añadir</strong> para usarla en modo independiente.</li>
+        </ol>
+      </section>
+
+      <div class="auth-benefits">
+        <strong>Seguridad y persistencia real:</strong><br>
+        &bull; Tu sesión permanece abierta aunque cierres la app o reinicies el teléfono.<br>
+        &bull; Datos sincronizados en tiempo real con Firebase Firestore (aislados por cuenta).<br>
+        &bull; Compatibilidad total con Android (Chrome), iPhone (Safari) y escritorio.
+      </div>
+
+      <div class="compat-row" aria-label="Compatibilidad">
+        <span class="chip">Firebase Auth</span>
+        <span class="chip">Android · Chrome</span>
+        <span class="chip">iPhone · Safari</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Aplicación autenticada -->
+  <div id="app-view" class="app-shell hidden">
+    <header class="topbar">
+      <div class="topbar-brand">
+        <img src="./icons/icon-192.png" alt="Logo" class="topbar-logo">
+        <div>
+          <div id="topbar-business" class="topbar-title">BELFOSA NAILS</div>
+          <div id="topbar-user" class="topbar-sub">Cuenta conectada</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="sync-pill" class="sync-pill">En línea</span>
+      </div>
+    </header>
+
+    <main id="main-content" class="main-content"></main>
+
+    <nav class="bottom-nav" aria-label="Navegación principal">
+      <button type="button" class="nav-btn active" data-tab="inicio">Inicio</button>
+      <button type="button" class="nav-btn" data-tab="agenda">Agenda</button>
+      <button type="button" class="nav-btn" data-tab="clientas">Clientas</button>
+      <button type="button" class="nav-btn" data-tab="servicios">Servicios</button>
+      <button type="button" class="nav-btn" data-tab="mas">Más</button>
+    </nav>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
   <script type="module" src="./app.js"></script>
 </body>
 </html>

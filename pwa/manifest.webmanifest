@@ -4,6 +4,7 @@
   "description": "Sistema elegante de gestión de citas, clientas, servicios, pagos y estadísticas para BELFOSA NAILS.",
   "lang": "es-DO",
   "dir": "ltr",
+  "id": "./",
   "start_url": "./?source=pwa",
   "scope": "./",
   "display": "standalone",
