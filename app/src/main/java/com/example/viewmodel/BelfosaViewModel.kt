@@ -27,6 +27,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -508,6 +509,7 @@ class BelfosaViewModel(
         viewModelScope.launch {
             // 1. Always initialize local Room storage first so app works immediately offline
             repository.ensureSeeded()
+            migrateLegacyBusinessNameIfNeeded()
             isReadyFlow.value = true
 
             // 2. Compare with the cloud now and every time the connection returns
@@ -530,6 +532,7 @@ class BelfosaViewModel(
                 }
                 repository.applyCloudSnapshot(snapshot)
                 hasCloudCopy = true
+                migrateLegacyBusinessNameIfNeeded()
                 if (listenerJobs.isEmpty() || listenerJobs.any { !it.isActive }) startCloudListeners(uid)
                 uploadPending(sync)
             } finally {
@@ -596,8 +599,21 @@ class BelfosaViewModel(
             repository.applyCloudTimeBlocks(list)
         }
         launchListener("settings", sync.observeSettings(uid)) { remoteSettings ->
-            if (remoteSettings != null) repository.applyCloudSettings(remoteSettings)
+            if (remoteSettings != null) {
+                repository.applyCloudSettings(remoteSettings)
+                if (migrateLegacyBusinessNameIfNeeded()) uploadChanges()
+            }
         }
+    }
+
+    /** Migrates the old default business name to "very NAILS" without touching custom names. */
+    private suspend fun migrateLegacyBusinessNameIfNeeded(): Boolean {
+        val current = repository.getSettings() ?: return false
+        if (current.businessName.trim().equals("BELFOSA NAILS", ignoreCase = true)) {
+            repository.saveSettings(current.copy(businessName = "very NAILS"))
+            return true
+        }
+        return false
     }
 
     private fun stopCloudListeners() {
@@ -702,6 +718,30 @@ class BelfosaViewModel(
         if (hasCloudCopy && isOnlineFlow.value) syncMutex.withLock { uploadPending(sync) }
         // Signing in again must compare with the cloud before uploading anything.
         hasCloudCopy = false
+    }
+
+    /**
+     * Deletes the cloud data and then runs [deletePhoneDataAndLogin]. The login goes last because
+     * without it the cloud rejects the deletion. Syncing stays blocked so nothing is uploaded again.
+     */
+    suspend fun deleteAccount(deletePhoneDataAndLogin: suspend () -> Unit): Result<Unit> {
+        val sync = firestoreSync
+        val uid = currentUserId
+        if (sync == null || uid.isNullOrBlank()) {
+            return Result.failure(IllegalStateException("No hay una cuenta conectada."))
+        }
+        stopCloudListeners()
+        return syncMutex.withLock {
+            sync.deleteAll(uid).mapCatching {
+                hasCloudCopy = false
+                deletePhoneDataAndLogin()
+                // This model outlives the session; stop it so it never syncs the deleted account.
+                viewModelScope.cancel()
+                runCatching { sync.clearPhoneCache() }
+                    .onFailure { Log.w("BelfosaVM", "Could not clear the Firestore cache", it) }
+                Unit
+            }
+        }
     }
 
     fun exportBackupJson(): String {

@@ -2,6 +2,8 @@ package com.example
 
 import android.content.Context
 import android.os.Bundle
+import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -17,13 +19,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -73,6 +80,8 @@ import com.example.ui.screens.NuevaCitaScreen
 import com.example.ui.screens.PrivacidadScreen
 import com.example.ui.screens.ServiciosScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.onGoogleSignInClicked
+import com.example.ui.screens.reauthenticateCurrentUser
 import com.example.ui.screens.signOutGoogle
 import com.example.ui.theme.BelfosaNailsTheme
 import com.example.ui.theme.LightSurface
@@ -83,6 +92,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -92,6 +102,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
@@ -197,6 +208,58 @@ private fun BelfosaAppRoot(
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var showDemoCleanupDialog by remember { mutableStateOf(false) }
+    var isDeletingAccount by remember { mutableStateOf(false) }
+
+    fun deleteAccount() {
+        val user = Firebase.auth.currentUser ?: return
+        if (!uiState.isOnline) {
+            vm.showMessage("Necesitas conexión a internet para eliminar tu cuenta.")
+            return
+        }
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            authenticate = ::reauthenticateCurrentUser,
+            onAuthError = vm::showMessage,
+            scope = scope,
+            onAuthSuccess = {
+                isDeletingAccount = true
+                scope.launch {
+                    // Deleting the login removes this screen, and the cleanup must still finish.
+                    withContext(NonCancellable) {
+                        val result = vm.deleteAccount {
+                            withContext(Dispatchers.IO) {
+                                BelfosaDatabase.getInstance(context, user.uid).clearAllTables()
+                                File(context.filesDir, "backups").deleteRecursively()
+                            }
+                            context.getSharedPreferences("salon_display_prefs", Context.MODE_PRIVATE)
+                                .edit().clear().apply()
+                            // Without this, Google could sign in again by itself and create a new account.
+                            runCatching { credentialManager.clearCredentialState(ClearCredentialStateRequest()) }
+                            user.delete().await()
+                        }
+                        isDeletingAccount = false
+                        if (result.isFailure) {
+                            Log.e("DeleteAccount", "Account deletion failed", result.exceptionOrNull())
+                            vm.showMessage("No se pudo completar el borrado. Revisa tu conexión y vuelve a intentarlo.")
+                        } else {
+                            Toast.makeText(context.applicationContext, "Tu cuenta y tus datos se eliminaron.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    if (isDeletingAccount) {
+        AlertDialog(
+            onDismissRequest = {},
+            confirmButton = {},
+            containerColor = LightSurface,
+            title = { Text("Eliminando tu cuenta…") },
+            text = { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+        )
+    }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -566,6 +629,7 @@ private fun BelfosaAppRoot(
                         isDarkTheme = isDarkTheme,
                         onSetDarkTheme = onSetDarkTheme,
                         onOpenPrivacy = { navController.navigate(Routes.PRIVACIDAD) },
+                        onDeleteAccount = ::deleteAccount,
                         onBack = { navController.popBackStack() }
                     )
                 }

@@ -145,7 +145,7 @@ data class FirestoreTimeBlock(
 data class FirestoreSalonSettings(
     @DocumentId val docId: String = "",
     val userId: String = "",
-    val businessName: String = "BELFOSA NAILS",
+    val businessName: String = "very NAILS",
     val currencyLabel: String = "Pesos (RD$)",
     val pinCode: String = "2026",
     val openHour: Long = 9L,
@@ -303,7 +303,7 @@ internal fun SalonSettingsEntity.toFirestoreCreateMap(userId: String): Map<Strin
     }
     return mapOf(
         "userId" to userId,
-        "businessName" to businessName.trim().ifEmpty { "BELFOSA NAILS" }.take(100),
+        "businessName" to businessName.trim().ifEmpty { "very NAILS" }.take(100),
         "currencyLabel" to currencyLabel.trim().ifEmpty { "Pesos (RD$)" }.take(40),
         "pinCode" to safePin,
         "openHour" to openHour.coerceIn(0, 23),
@@ -328,7 +328,7 @@ internal fun SalonSettingsEntity.toFirestoreUpdateMap(): Map<String, Any> {
         if (it.length in 4..6) it else "2026"
     }
     return mapOf(
-        "businessName" to businessName.trim().ifEmpty { "BELFOSA NAILS" }.take(100),
+        "businessName" to businessName.trim().ifEmpty { "very NAILS" }.take(100),
         "currencyLabel" to currencyLabel.trim().ifEmpty { "Pesos (RD$)" }.take(40),
         "pinCode" to safePin,
         "openHour" to openHour.coerceIn(0, 23),

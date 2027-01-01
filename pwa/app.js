@@ -1,5 +1,5 @@
 /**
- * BELFOSA NAILS PWA v1.2.0
+ * very NAILS PWA v1.2.0
  * - Autenticación REAL con Google mediante Firebase Authentication v11 (browserLocalPersistence)
  * - Fallback automático a signInWithRedirect en Safari iOS standalone o si el navegador bloquea popups
  * - Sincronización real en tiempo real con Firebase Firestore (aislada por usuario en /users/{uid}/...)
@@ -69,7 +69,7 @@ const state = {
   appointments: [],
   timeBlocks: [],
   settings: {
-    businessName: "BELFOSA NAILS",
+    businessName: "very NAILS",
     currencyLabel: "Pesos (RD$)",
     pinCode: "2026",
     openHour: 9,
@@ -270,7 +270,7 @@ window.addEventListener("appinstalled", () => {
   state.deferredInstallPrompt = null;
   installBtn?.classList.add("hidden");
   iosGuide?.classList.add("hidden");
-  showToast("BELFOSA NAILS instalada correctamente.");
+  showToast("very NAILS instalada correctamente.");
 });
 installBtn?.addEventListener("click", async () => {
   if (!state.deferredInstallPrompt) return;
@@ -447,7 +447,11 @@ function demoBannerHtml(summary) {
 // --- Renderizado de vistas ---
 function renderApp() {
   if (!state.user || !mainContent) return;
-  if (topbarBusiness) topbarBusiness.textContent = state.settings.businessName || "BELFOSA NAILS";
+  const rawBusinessName = String(state.settings.businessName || "").trim();
+  const displayBusinessName = !rawBusinessName || rawBusinessName.toUpperCase() === "BELFOSA NAILS"
+    ? "very NAILS"
+    : rawBusinessName;
+  if (topbarBusiness) topbarBusiness.textContent = displayBusinessName;
 
   document.querySelectorAll(".nav-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.tab === state.tab);
@@ -626,7 +630,7 @@ function renderApp() {
       </div>
       <div class="card">
         <div class="item-title" style="margin-bottom:6px">Respaldo portable JSON</div>
-        <div class="item-meta" style="margin-bottom:10px">Compatible 1:1 con la app Android de BELFOSA NAILS.</div>
+        <div class="item-meta" style="margin-bottom:10px">Compatible 1:1 con la app Android de very NAILS.</div>
         <button type="button" class="btn-secondary" data-action="export-json">Exportar respaldo JSON</button>
       </div>
       <div class="card card-low">
@@ -634,7 +638,7 @@ function renderApp() {
           <div>
             <div class="item-title">Sesión de Google activa</div>
             <div class="item-meta">${escapeHtml(state.user.email || state.user.displayName || "")}</div>
-            <div class="item-meta">BELFOSA NAILS PWA v${APP_VERSION}</div>
+            <div class="item-meta">very NAILS PWA v${APP_VERSION}</div>
           </div>
           <button type="button" class="btn-danger" data-action="sign-out">Cerrar sesión</button>
         </div>
@@ -737,7 +741,8 @@ function normalizeWhatsAppPhone(rawPhone) {
 function buildWhatsAppReminderUrl(appt, client, service, businessName) {
   const normalized = normalizeWhatsAppPhone(client?.phone);
   if (!normalized) return null;
-  const brand = String(businessName || "BELFOSA NAILS").trim() || "BELFOSA NAILS";
+  const rawBrand = String(businessName || "").trim();
+  const brand = !rawBrand || rawBrand.toUpperCase() === "BELFOSA NAILS" ? "very NAILS" : rawBrand;
   const clientName = String(client?.name || "clienta").trim() || "clienta";
   const serviceName = String(service?.name || "Servicio reservado").trim() || "Servicio reservado";
   const statusMap = {

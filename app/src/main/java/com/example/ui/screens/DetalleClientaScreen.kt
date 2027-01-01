@@ -87,7 +87,7 @@ fun DetalleClientaScreen(
     onRestoreClient: (ClientEntity) -> Unit,
     onOpenAppointment: (Long) -> Unit,
     onBookNewAppointment: (Long) -> Unit,
-    businessName: String = "BELFOSA NAILS",
+    businessName: String = "very NAILS",
     onShowMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current

@@ -74,6 +74,8 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.auth.AuthCredential
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
@@ -142,7 +144,8 @@ fun onGoogleSignInClicked(
     onAuthSuccess: () -> Unit,
     onAuthError: (String) -> Unit,
     scope: CoroutineScope,
-    onAuthCancelled: () -> Unit = {}
+    onAuthCancelled: () -> Unit = {},
+    authenticate: suspend (AuthCredential) -> Unit = { Firebase.auth.signInWithCredential(it).await() }
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("No se pudo abrir el inicio de sesión de Google en este contexto.")
@@ -163,7 +166,7 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
+                authenticate(GoogleAuthProvider.getCredential(token, null))
                 onAuthSuccess()
             } else {
                 onAuthError("Tipo de credencial inesperado.")
@@ -177,6 +180,17 @@ fun onGoogleSignInClicked(
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "No se pudo iniciar sesión con Google.")
         }
+    }
+}
+
+/** Firebase only deletes an account after a recent sign-in, and this also confirms who is asking. */
+suspend fun reauthenticateCurrentUser(credential: AuthCredential) {
+    val user = checkNotNull(Firebase.auth.currentUser) { "No hay una cuenta conectada." }
+    try {
+        user.reauthenticate(credential).await()
+    } catch (e: FirebaseAuthException) {
+        if (e.errorCode != "ERROR_USER_MISMATCH") throw e
+        throw IllegalStateException("Elige la misma cuenta que usas en la app. No se ha borrado nada.", e)
     }
 }
 
@@ -253,7 +267,7 @@ fun AuthScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_salon_welcome_hero),
-                    contentDescription = "Estudio BELFOSA NAILS",
+                    contentDescription = "Estudio very NAILS",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -272,7 +286,7 @@ fun AuthScreen(
                     color = OnPendienteContainer
                 )
                 Text(
-                    text = "BELFOSA NAILS",
+                    text = "very NAILS",
                     style = MaterialTheme.typography.displayMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center

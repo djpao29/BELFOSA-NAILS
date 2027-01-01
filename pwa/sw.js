@@ -92,7 +92,7 @@ self.addEventListener("sync", (event) => {
 // En iOS requiere iOS 16.4+ y que la PWA esté añadida a la pantalla de inicio.
 self.addEventListener("push", (event) => {
   const payload = event.data ? event.data.json() : {};
-  const title = payload.title || "BELFOSA NAILS";
+  const title = payload.title || "very NAILS";
   const options = {
     body: payload.body || "Tienes un recordatorio de cita en tu agenda.",
     icon: "./icons/icon-192.png",

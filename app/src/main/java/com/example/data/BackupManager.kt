@@ -193,7 +193,7 @@ object BackupManager {
         val settings = settingsObj?.let { s ->
             SalonSettingsEntity(
                 id = 1,
-                businessName = s.optString("businessName", "BELFOSA NAILS"),
+                businessName = s.optString("businessName", "very NAILS"),
                 currencyLabel = s.optString("currencyLabel", "Pesos (RD$)"),
                 pinCode = s.optString("pinCode", "2026").filter { it.isDigit() }.let {
                     if (it.length in 4..6) it else "2026"

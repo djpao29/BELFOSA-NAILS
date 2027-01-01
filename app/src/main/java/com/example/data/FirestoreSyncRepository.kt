@@ -221,6 +221,36 @@ class FirestoreSyncRepository(
         }
     }
 
+    /**
+     * Deletes every cloud record of [uid]. Transactions fail when offline, so success means the
+     * server really deleted them; if it stops halfway, calling it again deletes the rest.
+     */
+    suspend fun deleteAll(uid: String): Result<Unit> {
+        return try {
+            listOf(SyncKind.CLIENTS, SyncKind.SERVICES, SyncKind.APPOINTMENTS, SyncKind.TIME_BLOCKS, SyncKind.SETTINGS)
+                .flatMap { kind -> userRoot(uid).collection(kind).get(Source.SERVER).await().documents }
+                .chunked(400) // Firestore accepts up to 500 writes per transaction.
+                .forEach { docs ->
+                    db.runTransaction { tx ->
+                        docs.forEach { tx.delete(it.reference) }
+                        true
+                    }.await()
+                }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/$uid")
+            Result.failure(e)
+        }
+    }
+
+    /** Removes the copy Firestore keeps on this phone. The repository cannot be used afterwards. */
+    suspend fun clearPhoneCache() {
+        db.terminate().await()
+        db.clearPersistence().await()
+    }
+
     private fun Throwable.findFirestoreError(): FirebaseFirestoreException? =
         generateSequence(this) { it.cause }
             .filterIsInstance<FirebaseFirestoreException>()

@@ -68,6 +68,7 @@ import com.example.ui.theme.LightPrimary
 import com.example.ui.theme.LightPrimaryContainer
 import com.example.ui.theme.LightSurface
 import com.example.ui.theme.LightSurfaceContainerLow
+import com.example.ui.theme.Ocupado
 import com.example.ui.theme.OcupadoContainer
 import com.example.ui.theme.OnDisponibleContainer
 import com.example.ui.theme.OnFueraHorario
@@ -95,10 +96,12 @@ fun ConfiguracionScreen(
     isDarkTheme: Boolean = false,
     onSetDarkTheme: (Boolean) -> Unit = {},
     onOpenPrivacy: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
     var showSignOutDialog by remember { mutableStateOf(false) }
+    var showDeleteAccountDialog by remember { mutableStateOf(false) }
     var businessNameDraft by rememberSaveable { mutableStateOf(settings.businessName) }
     var businessNameError by remember { mutableStateOf<String?>(null) }
     var businessNameSuccess by remember { mutableStateOf<String?>(null) }
@@ -507,6 +510,18 @@ fun ConfiguracionScreen(
                                         Text("Cerrar sesión", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
                                     }
                                 }
+                                HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                                SettingRow(
+                                    label = "Eliminar mi cuenta y mis datos",
+                                    subtitle = "Borra la nube, este teléfono y el acceso"
+                                ) {
+                                    TextButton(
+                                        onClick = { showDeleteAccountDialog = true },
+                                        modifier = Modifier.testTag("settings_delete_account_button")
+                                    ) {
+                                        Text("Eliminar", style = MaterialTheme.typography.labelMedium, color = Ocupado)
+                                    }
+                                }
                             }
                         }
                     }
@@ -632,6 +647,40 @@ fun ConfiguracionScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showPinDialog = false }) { Text("Cancelar", color = LightPrimary) }
+            }
+        )
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            containerColor = LightSurface,
+            title = { Text("¿Eliminar tu cuenta?", style = MaterialTheme.typography.headlineMedium) },
+            text = {
+                Text(
+                    text = "Se borrarán para siempre las clientas, citas, servicios, ingresos y ajustes de $userEmail, en la nube y en este teléfono. No se puede deshacer.\n\nSi quieres conservar una copia, cancela y usa primero «Exportar». Para continuar, Google te pedirá confirmar tu cuenta.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        onDeleteAccount()
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = OcupadoContainer,
+                        contentColor = OnOcupadoContainer
+                    ),
+                    modifier = Modifier.testTag("confirm_delete_account_button")
+                ) {
+                    Text("Eliminar todo")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) { Text("Cancelar", color = LightPrimary) }
             }
         )
     }

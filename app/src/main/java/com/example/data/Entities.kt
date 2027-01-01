@@ -81,7 +81,7 @@ data class TimeBlockEntity(
 @Entity(tableName = "salon_settings")
 data class SalonSettingsEntity(
     @PrimaryKey val id: Int = 1,
-    val businessName: String = "BELFOSA NAILS",
+    val businessName: String = "very NAILS",
     val currencyLabel: String = "Pesos (RD$)",
     val pinCode: String = "2026",
     val openHour: Int = 9,

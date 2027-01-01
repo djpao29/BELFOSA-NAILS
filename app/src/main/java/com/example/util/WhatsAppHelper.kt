@@ -43,7 +43,7 @@ fun buildWhatsAppReminderMessage(
     statusLabel: String,
     notes: String = ""
 ): String {
-    val cleanBrand = businessName.trim().ifEmpty { "BELFOSA NAILS" }
+    val cleanBrand = businessName.trim().ifEmpty { "very NAILS" }
     val cleanClient = clientName.trim().ifEmpty { "clienta" }
     val cleanService = serviceName.trim().ifEmpty { "Servicio reservado" }
     val cleanNotes = notes.trim()

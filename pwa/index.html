@@ -4,13 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#76565D">
-  <meta name="description" content="Sistema de gestión de citas, clientas, servicios e ingresos para BELFOSA NAILS.">
+  <meta name="description" content="Sistema de gestión de citas, clientas, servicios e ingresos para very NAILS.">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="apple-mobile-web-app-title" content="Belfosa Nails">
+  <meta name="apple-mobile-web-app-title" content="very NAILS">
   <meta name="format-detection" content="telephone=no">
-  <title>BELFOSA NAILS — PWA</title>
+  <title>very NAILS — PWA</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
   <!-- Icono opaco 180x180 para pantalla de inicio en iPhone / iPad -->
@@ -203,9 +203,9 @@
 </head>
 <body>
   <main class="shell">
-    <img src="./icons/apple-touch-icon-180.png" alt="BELFOSA NAILS" class="emblem">
+    <img src="./icons/apple-touch-icon-180.png" alt="very NAILS" class="emblem">
     <div class="eyebrow">Studio &amp; Beauty · v1.0.0</div>
-    <h1>BELFOSA NAILS</h1>
+    <h1>very NAILS</h1>
     <p>Base Progressive Web App optimizada para instalarse en Android (Chrome) e iPhone (Safari), con icono propio, pantalla de inicio y modo independiente.</p>
     <div class="badge" id="status-badge">Verificando estado...</div>
 
@@ -214,7 +214,7 @@
       <ol class="ios-steps" id="ios-guide-steps">
         <li>Toca el botón <strong>Compartir</strong> (cuadro con flecha <strong>↑</strong>) en la barra inferior de Safari.</li>
         <li>Desliza y selecciona <strong>Añadir a pantalla de inicio</strong>.</li>
-        <li>Confirma pulsando <strong>Añadir</strong>. Se creará el icono de <strong>Belfosa Nails</strong> con apertura independiente.</li>
+        <li>Confirma pulsando <strong>Añadir</strong>. Se creará el icono de <strong>very NAILS</strong> con apertura independiente.</li>
       </ol>
       <p class="ios-footnote" id="ios-guide-footnote">
         Nota: En iPhone, las notificaciones push requieren iOS 16.4 o superior y solo se activan después de añadir la app a la pantalla de inicio.
@@ -230,7 +230,7 @@
       &bull; Contrato compartido con Firestore (<code>src/services/firestoreSyncAdapter.ts</code>)
     </div>
 
-    <button type="button" class="btn" id="install-btn">Instalar BELFOSA NAILS en este dispositivo</button>
+    <button type="button" class="btn" id="install-btn">Instalar very NAILS en este dispositivo</button>
 
     <div class="compat-row" aria-label="Compatibilidad">
       <span class="chip">Android · Chrome</span>
@@ -295,7 +295,7 @@
         '<li>Toca el menú <strong>⋮</strong> de Chrome, arriba a la derecha.</li>' +
         '<li>Elige <strong>Instalar aplicación</strong> o <strong>Añadir a pantalla de inicio</strong>.</li>';
       document.getElementById("ios-guide-footnote").textContent =
-        "Si ya la instalaste, ábrela desde el icono Belfosa Nails de tu dispositivo.";
+        "Si ya la instalaste, ábrela desde el icono very NAILS de tu dispositivo.";
       iosGuide.classList.add("visible");
     }
 
