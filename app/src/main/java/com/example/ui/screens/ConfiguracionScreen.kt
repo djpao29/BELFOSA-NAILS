@@ -94,6 +94,7 @@ fun ConfiguracionScreen(
     onSignOut: () -> Unit = {},
     isDarkTheme: Boolean = false,
     onSetDarkTheme: (Boolean) -> Unit = {},
+    onOpenPrivacy: () -> Unit = {},
     onBack: () -> Unit
 ) {
     var showPinDialog by remember { mutableStateOf(false) }
@@ -479,6 +480,18 @@ fun ConfiguracionScreen(
                                     ) {
                                         Text("Restaurar", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
                                     }
+                                }
+                            }
+                            HorizontalDivider(thickness = 1.dp, color = LightOutlineVariant)
+                            SettingRow(
+                                label = "Política de privacidad",
+                                subtitle = "Qué datos se guardan y cómo borrarlos"
+                            ) {
+                                TextButton(
+                                    onClick = onOpenPrivacy,
+                                    modifier = Modifier.testTag("settings_privacy_button")
+                                ) {
+                                    Text("Ver", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
                                 }
                             }
                             if (userEmail.isNotBlank()) {

@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -36,12 +37,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -205,6 +208,7 @@ fun AuthScreen(
     val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showPrivacy by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         attemptAutoSignIn(
@@ -214,6 +218,12 @@ fun AuthScreen(
             onUnauthenticated = {},
             scope = scope
         )
+    }
+
+    if (showPrivacy) {
+        BackHandler { showPrivacy = false }
+        PrivacidadScreen(onBack = { showPrivacy = false })
+        return
     }
 
     Column(
@@ -360,6 +370,14 @@ fun AuthScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+                TextButton(
+                    onClick = { showPrivacy = true },
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .testTag("auth_privacy_button")
+                ) {
+                    Text("Política de privacidad", style = MaterialTheme.typography.labelMedium, color = LightPrimary)
+                }
             }
         }
     }

@@ -19,7 +19,7 @@ function replaceOnce(file, search, replacement) {
 
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(dist);
-for (const item of ["index.html", "manifest.webmanifest", "manifest.json", "sw.js", "icons", "splash"]) {
+for (const item of ["index.html", "manifest.webmanifest", "manifest.json", "sw.js", "icons", "splash", "legal"]) {
   cpSync(join(root, item), join(dist, item), { recursive: true });
 }
 

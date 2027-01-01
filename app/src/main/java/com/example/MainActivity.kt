@@ -70,6 +70,7 @@ import com.example.ui.screens.DetalleClientaScreen
 import com.example.ui.screens.InicioScreen
 import com.example.ui.screens.MasIngresosScreen
 import com.example.ui.screens.NuevaCitaScreen
+import com.example.ui.screens.PrivacidadScreen
 import com.example.ui.screens.ServiciosScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.signOutGoogle
@@ -564,8 +565,13 @@ private fun BelfosaAppRoot(
                         },
                         isDarkTheme = isDarkTheme,
                         onSetDarkTheme = onSetDarkTheme,
+                        onOpenPrivacy = { navController.navigate(Routes.PRIVACIDAD) },
                         onBack = { navController.popBackStack() }
                     )
+                }
+
+                composable(Routes.PRIVACIDAD) {
+                    PrivacidadScreen(onBack = { navController.popBackStack() })
                 }
             }
                 }

@@ -63,6 +63,8 @@ android {
     compose = true
     buildConfig = true
   }
+  // La política de privacidad es el mismo archivo que se publica en la web.
+  sourceSets { getByName("main") { assets.srcDir("../pwa/legal") } }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
     includeInApk = false

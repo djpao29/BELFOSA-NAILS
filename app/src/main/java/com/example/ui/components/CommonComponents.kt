@@ -119,6 +119,7 @@ object Routes {
     const val CONFIRMACION = "confirmacion/{appointmentId}"
     const val MAS = "mas"
     const val CONFIGURACION = "configuracion"
+    const val PRIVACIDAD = "privacidad"
 
     fun detalleClienta(clientId: Long) = "detalle_clienta/$clientId"
     fun detalleCita(appointmentId: Long) = "detalle_cita/$appointmentId"
